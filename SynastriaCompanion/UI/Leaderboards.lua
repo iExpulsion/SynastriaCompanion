@@ -203,7 +203,7 @@ local function create(parent, width, height)
 			LB.Request(state.type, state.arg)
 			render()
 		end
-	end, "Ask the server for this board again. It answers at most once a minute per board.")
+	end, "Ask the server for this board again, at most once a minute.")
 	panel.refresh:SetPoint("TOPRIGHT", -PAD, -PAD)
 	-- the board's notes, like the times a speed buff needs, under Refresh on the subtitle's line
 	panel.notes = S.Text(panel, "small")

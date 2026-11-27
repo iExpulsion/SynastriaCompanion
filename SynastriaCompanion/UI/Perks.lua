@@ -196,7 +196,7 @@ local function newOption(parent, width)
 		if self.option.tip and self.option.tip ~= "" then GameTooltip:AddLine(self.option.tip, 1, 0.82, 0, true) end
 		if self.option.group then
 			GameTooltip:AddLine(self.option.required and "One option in this group is always on; pick another to switch."
-				or "Only one option in this group can be on; picking it turns the others off.", 0.6, 0.6, 0.66, true)
+				or "Only one option in this group can be on at a time.", 0.6, 0.6, 0.66, true)
 		end
 		GameTooltip:Show()
 	end)

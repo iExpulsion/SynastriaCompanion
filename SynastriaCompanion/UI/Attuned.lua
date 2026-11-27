@@ -47,7 +47,7 @@ local COLUMNS = {
 		tooltip = "Armor of this character's type." },
 	{ key = "weapon", label = "Weapon", width = 106, defaultDesc = true },
 	{ key = "inactive", label = "Inactive", width = 118, defaultDesc = true,
-		tooltip = "Attuned gear this character's armor type or class can't use, so it adds nothing here. Attune progress is account-wide." },
+		tooltip = "Attuned gear this character can't use, so it adds nothing here." },
 }
 
 local function cell(row, key)

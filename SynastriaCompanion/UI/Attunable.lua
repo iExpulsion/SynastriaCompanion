@@ -289,7 +289,7 @@ local function openAffixPicker(button)
 	for _, c in ipairs(AFFIX_PICKS) do items[#items + 1] = c end
 	for _, name in ipairs(Attune.AffixNames()) do
 		items[#items + 1] = { value = name, text = name,
-			tooltip = "Items that can roll this affix and where you haven't attuned it yet at the Affix Forge level." }
+			tooltip = "Items that can roll this affix and don't have it attuned at the Affix Forge level." }
 	end
 	S.Picker.Open(button, {
 		items = items, placeholder = "Search Affixes",
@@ -391,7 +391,7 @@ local function createDrawer(window)
 
 	section("Affix")
 	drawer.affixPick = S.AddArrow(S.Button(drawer, "Any Affix", "secondary", w, openAffixPicker,
-		"Items with affixes left to attune, or that can roll one affix you haven't attuned."))
+		"Items with affixes left to attune, or that can roll one you haven't attuned."))
 	drawer.affixPick:SetPoint("TOPLEFT", x, y)
 	y = y - CONTROL_H - 4
 	endSection()
@@ -474,7 +474,7 @@ local function create(parent, width, height)
 		filter.advanced = not filter.advanced or nil
 		syncControls()
 		requery(0, true)
-	end, "Filters the game's window doesn't have: affixes, forge levels, bind, source and expansion. They apply only while this is on.")
+	end, "Extra filters: affixes, forge levels, bind, source and expansion. They apply only while this is on.")
 	panel.advanced:SetPoint("RIGHT", reset, "LEFT", -4, 0)
 
 	-- row 2: the game's dropdown filters

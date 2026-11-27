@@ -50,8 +50,8 @@ function Sheet.Render()
 	local kind = LT.Kind(state.kind)
 	sheet.title:SetText("Auto Loot Templates")
 	sheet.sub:SetText(state.kind == "filters"
-		and "Whole filters, rules and options, for every character. Loading one replaces the filter in the editor."
-		or "Single rules, for every character. Loading one adds it at the bottom of your rules.")
+		and "Whole filters, for every character. Loading one replaces the filter in the editor."
+		or "Single rules, for every character. Loading one adds it at the bottom.")
 	sheet.stack:Layout()
 	sheet.filtersTab:SetKind(state.kind == "filters" and "selected" or "secondary")
 	sheet.rulesTab:SetKind(state.kind == "rules" and "selected" or "secondary")
@@ -64,7 +64,7 @@ function Sheet.Render()
 	enable(sheet.rename, selected ~= nil and name ~= "" and name ~= state.selected)
 	enable(sheet.delete, selected ~= nil)
 	sheet.save.tooltipText = state.kind == "filters"
-		and "Save the filter as it is in the editor, rules and options, under the name in the box. Replaces a template of that name."
+		and "Save the filter in the editor under the name in the box. Replaces a template of that name."
 		or (canSave() and "Save the selected rule under the name in the box. Replaces a template of that name."
 		or "Pick a rule in the Auto Loot screen first.")
 	sheet.load.tooltipText = loadBlocked(selected) or (state.kind == "filters"

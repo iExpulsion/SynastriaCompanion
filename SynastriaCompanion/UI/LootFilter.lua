@@ -291,7 +291,7 @@ function render()
 		panel.enabled:SetChecked(rule.enabled)
 		panel.match:SetText(textOf(LF.MATCH, rule.type))
 		panel.action:SetText(textOf(LF.ACTIONS, rule.outcome))
-		panel.position:SetText(("Rule %d of %d. Rules are checked top to bottom; the first one that matches decides.")
+		panel.position:SetText(("Rule %d of %d. The first rule from the top that matches decides.")
 			:format(sel, #draft.rules))
 		renderConditions(rule)
 	end

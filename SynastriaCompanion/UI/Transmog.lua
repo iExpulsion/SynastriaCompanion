@@ -859,7 +859,7 @@ local function savedTooltip(card)
 	if card.usable < card.total then
 		GameTooltip:AddLine("Red pieces aren't attuned or acquired on your account, so they won't apply.", 1, 0.3, 0.3, true)
 	end
-	GameTooltip:AddLine(("Saved for every character on your account. Click to load it into %s. Right-click to delete it.")
+	GameTooltip:AddLine(("Click to load it into %s. Right-click to delete it.")
 		:format(T.Name(state.look)), 0.6, 0.6, 0.66, true)
 	GameTooltip:Show()
 	local pieces = {}
@@ -1208,7 +1208,7 @@ local function createItems(width, height)
 		TransmogUI.Refresh()
 	end, "Previous page.")
 	iv.prev:SetPoint("RIGHT", iv.pageText, "LEFT", -GAP, 0)
-	iv.dupes = labeledCheck(iv, "Show Duplicates", "Also list items that look the same as one already listed. A search always shows them.",
+	iv.dupes = labeledCheck(iv, "Show Duplicates", "Also list items that look like one already listed. Searches always show them.",
 		option(T.DUPLICATES))
 	iv.dupes:SetPoint("RIGHT", iv.prev, "LEFT", -PAD, 0)
 	iv.search = S.Input(iv, "SynastriaCompanionTransmogSearch", 200, "Search Appearances", 63)
@@ -1312,7 +1312,7 @@ local function createDetail(sv, x, width, height)
 		dv.rows[i] = row
 	end
 	dv.putOn = S.Button(dv.content, "Put On Selected", "primary", width - 2 * PAD, function() putOn() end,
-		"Put the checked pieces on this look. The slots the set doesn't cover keep what they have.")
+		"Put the checked pieces on this look. Other slots keep what they have.")
 	dv.putOn:SetPoint("BOTTOMLEFT", PAD, PAD)
 	dv.content:Hide()
 	return dv
@@ -1470,7 +1470,7 @@ local function createSaved(width, height)
 	end, "Previous page.")
 	sv.prev:SetPoint("RIGHT", sv.pageText, "LEFT", -GAP, 0)
 	sv.save = S.Button(sv, "Save This Look", "primary", SAVE_W, saveLook,
-		"Save this look for every character on your account, under the name typed beside it or the look's own name. A saved look with the same name is updated.")
+		"Save this look for every character under the name beside it, or the look's own. Replaces a saved look of that name.")
 	sv.save:SetPoint("RIGHT", sv.prev, "LEFT", -PAD, 0)
 	sv.name = S.Input(sv, "SynastriaCompanionTransmogSaveName", 200, "Name to Save It As", T.SAVED_NAME_MAX)
 	sv.name:SetPoint("TOPLEFT", 0, 0)
