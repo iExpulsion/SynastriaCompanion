@@ -28,6 +28,8 @@ local DEFAULTS = {
 	friends = {},
 	-- when each friend never heard from was last tried, so each is tried at most once a day (Friends.lua)
 	probedAt = {},
+	-- players not asked who needs an item, by account ID or "character:<name>" (the Friends screen's Ask column)
+	noAsk = {},
 }
 
 -- What other addons may use, as SynastriaCompanion.API. Look it up when needed, since Companion may not be

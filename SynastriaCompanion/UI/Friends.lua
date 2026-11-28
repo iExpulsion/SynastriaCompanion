@@ -19,6 +19,9 @@ local COUNT_INDEX = { acc = 1, tf = 2, wf = 3, lf = 4, char = 5 }
 local COLUMNS = {
 	{ key = "name", label = "Player", width = 150, stretch = true },
 	{ key = "relation", label = "Relation", width = 70 },
+	{ key = "ask", label = "Ask", width = 44, sortable = false, check = true,
+		tooltip = "Whether hovering an item asks them who needs it.",
+		checkTooltip = "Ask them who needs the items you hover." },
 	{ key = "acc", label = "Account", width = 74, defaultDesc = true,
 		tooltip = "Items attuned on their whole account." },
 	{ key = "char", label = "Character", width = 78, defaultDesc = true,
@@ -101,6 +104,7 @@ local function render()
 			if r.online then online = online + 1 end
 		end
 	end
+	tbl:SetColumnShown("ask", SC.db.askItems)
 	tbl:SetItems(rows, "Nobody Has Shared Yet", true)
 	panel.status:SetText(S.Count(others, "Player") .. S.Hex(C.muted, "  |  ") .. online .. " Online")
 	panel.share:SetChecked(SC.db.share)
@@ -144,11 +148,25 @@ local function tooltip(tt, row)
 	end
 	tt:AddLine(" ")
 	tt:AddLine("Updated " .. ago(row.seen):lower() .. ".", unpack(C.muted))
+	if not row.own and SC.db.askItems and not Friends.Asked(row) then
+		tt:AddLine("Not asked who needs the items you hover.", unpack(C.muted))
+	end
 	if not row.own then tt:AddLine("Right-click to forget them.", unpack(C.muted)) end
 end
 
 local function onClick(row, button)
 	if button == "RightButton" and not row.own then Friends.Forget(row) end
+end
+
+-- Your own characters have no Ask box.
+local function checked(row)
+	local on
+	if not row.own then on = Friends.Asked(row) end
+	return on
+end
+
+local function onCheck(row)
+	Friends.SetAsked(row, not Friends.Asked(row))
 end
 
 local function create(parent, width, height)
@@ -171,7 +189,8 @@ local function create(parent, width, height)
 	local top = -PAD - CONTROL_H - GAP - 12
 	local footerH = PAD + CONTROL_H + PAD
 	tbl = SC.Table.New(panel, "SynastriaCompanionFriends", width - 2 * PAD, height + top - footerH, {
-		columns = COLUMNS, rowH = 20, cell = cell, tooltip = tooltip, onClick = onClick,
+		columns = COLUMNS, rowH = 20, cell = cell, tooltip = tooltip, onClick = onClick, checked = checked,
+		onCheck = onCheck,
 		onSort = function(key, desc)
 			state.sort, state.desc = key, desc
 			render()

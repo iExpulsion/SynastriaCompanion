@@ -161,12 +161,35 @@ local function known(name)
 end
 Friends.Known = known
 
+-- What one player's characters share: their account ID, or the character's name when it sent none. Rows and the
+-- Ask setting (SC.db.noAsk) are keyed by it.
+local function playerKey(rec, name)
+	return rec.own and "own" or rec.account or ("character:" .. name)
+end
+
+-- Whether a player is asked who needs the items this character hovers; the player turns it off per row.
+function Friends.Asked(row)
+	return not SC.db.noAsk[row.key]
+end
+
+function Friends.SetAsked(row, on)
+	SC.db.noAsk[row.key] = not on or nil
+	if Friends.onChange then Friends.onChange() end
+end
+
+-- Friends whose player was turned off in the Ask column, for item questions.
+local function notAsked(name)
+	local rec = SC.db.friends[name]
+	return rec ~= nil and SC.db.noAsk[playerKey(rec, name)] == true
+end
+
 -- Whispers online friends; the last whisper carries lastOf. Nothing goes to the guild or the group: most guilds
 -- are a player's own alts, groups have other addons for this, and every message counts toward the server's limit.
 -- Friends whose Companion has sent a status always get it; with knownOnly, only they do. Otherwise a friend never
 -- heard from is tried at most once a day (SC.db.probedAt), so friends without Companion cost almost nothing while
--- one who installs it is still found. Names in skip are left out. With instant, each goes out at once while the
--- budget has room, and the rest wait in the queue. Returns how many were sent or queued.
+-- one who installs it is still found. Names skip leaves out (a table of names, or a function of the name) aren't
+-- whispered. With instant, each goes out at once while the budget has room, and the rest wait in the queue.
+-- Returns how many were sent or queued.
 function Friends.WhisperFriends(msg, lastOf, knownOnly, skip, instant)
 	local count, queued, now = 0, nil, time()
 	local probed = SC.db.probedAt
@@ -174,7 +197,8 @@ function Friends.WhisperFriends(msg, lastOf, knownOnly, skip, instant)
 		local name, _, _, _, connected = GetFriendInfo(i)
 		local isKnown = name and known(name)
 		local probe = name and not knownOnly and not isKnown and (not probed[name] or now - probed[name] >= PROBE_EVERY)
-		if connected and (isKnown or probe) and not (skip and skip[name]) then
+		local skipped = name and skip and (type(skip) == "function" and skip(name) or type(skip) == "table" and skip[name])
+		if connected and (isKnown or probe) and not skipped then
 			if probe then probed[name] = now end
 			if not (instant and sendNow(msg, name)) then
 				send(msg, "WHISPER", name)
@@ -361,7 +385,7 @@ querier:SetScript("OnUpdate", function(self)
 			local q = Friends.queries[str]
 			q.asked = time()
 			unqueue("Q")
-			q.sentTo = Friends.WhisperFriends("Q;" .. VERSION .. ";" .. str, str, true, nil, true)
+			q.sentTo = Friends.WhisperFriends("Q;" .. VERSION .. ";" .. str, str, true, notAsked, true)
 			q.state = q.sentTo > 0 and "asking" or "done"
 			if q.state == "done" then finishQuestion(str) end
 		end
@@ -411,7 +435,7 @@ end
 
 -- A question's progress, as tooltip labels: asking while it waits or is still being whispered, then how many
 -- friends it reached.
-local ASKING_TEXT, NO_FRIENDS_TEXT = "Asking Friends...", "No Friends with Companion Online"
+local ASKING_TEXT, NO_FRIENDS_TEXT = "Asking Friends...", "No Friends to Ask Online"
 
 local function askedText(q)
 	local text = NO_FRIENDS_TEXT
@@ -648,9 +672,9 @@ function Friends.Rows()
 		else
 			relation, online = rel and rel.relation or "", rel and rel.online or false
 		end
+		local key = playerKey(rec, name)
 		local char = { name = name, class = rec.class, level = rec.level, counts = rec.counts, seen = rec.seen,
-			relation = relation, online = online, own = rec.own, others = {} }
-		local key = rec.own and "own" or rec.account or ("character:" .. name)
+			relation = relation, online = online, own = rec.own, others = {}, key = key }
 		local row = byAccount[key]
 		if row and shows(char, row) then
 			char.others, row.others = row.others, nil
@@ -696,6 +720,7 @@ end
 function Friends.Forget(row)
 	SC.db.friends[row.name] = nil
 	for _, name in ipairs(row.others or {}) do SC.db.friends[name] = nil end
+	if row.key then SC.db.noAsk[row.key] = nil end
 	if Friends.onChange then Friends.onChange() end
 end
 
@@ -708,6 +733,12 @@ SC:OnLoad(function()
 	end
 	for name, at in pairs(SC.db.probedAt) do
 		if now - at >= PROBE_EVERY then SC.db.probedAt[name] = nil end
+	end
+	-- the Ask setting of a player whose records have all been dropped goes with them
+	local players = {}
+	for key, rec in pairs(SC.db.friends) do players[playerKey(rec, rec.name or key)] = true end
+	for key in pairs(SC.db.noAsk) do
+		if not players[key] then SC.db.noAsk[key] = nil end
 	end
 	Friends.AccountId()
 end)
