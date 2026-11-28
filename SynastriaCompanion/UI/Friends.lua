@@ -224,7 +224,6 @@ end
 
 local function show()
 	Friends.Status()
-	Friends.Refresh()
 	render()
 end
 

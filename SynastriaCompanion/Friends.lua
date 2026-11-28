@@ -10,39 +10,81 @@ SC.Friends = Friends
 
 local PREFIX, VERSION = "SComp", "1"
 local SEND_GAP = 1.1
+local BUDGET, BUDGET_SPAN = 30, 60
+local QUESTION_STALE = 20
 local LOGIN_DELAY, ONLINE_DELAY, ATTUNED_DELAY = 5, 10, 30
-local HOVER_DELAY, DONE_DELAY = 0.5, 2
+local STATUS_GAP = 300
+local RELOAD_WINDOW = 600
+local PROBE_EVERY = 86400
+local HOVER_DELAY, DONE_DELAY = 1, 2
 local HELLO_COOLDOWN = 60
-local QUERY_COOLDOWN, ANSWER_TTL = 120, 600
+local QUERY_COOLDOWN, ANSWER_TTL = 600, 600
+local ANSWER_CAP, ANSWER_SPAN = 10, 60
 local FORGET_AFTER = 60 * 86400
 
 Friends.HELLO_COOLDOWN = HELLO_COOLDOWN
+Friends.BUDGET, Friends.BUDGET_SPAN = BUDGET, BUDGET_SPAN
 
 local function me()
 	return UnitName("player")
 end
 
--- Outgoing messages, one per SEND_GAP. The server mutes a character's chat when too many addon messages (every
--- addon's together) reach it in a short time, so they go out one at a time. The frame runs only while something
--- waits. A message can carry the item string of the question it ends;
--- questionSent and questionDropped (set further down) hear when it goes out or is dropped.
+-- Outgoing messages, one per SEND_GAP and at most BUDGET in any BUDGET_SPAN seconds. The server mutes a character's
+-- chat when too many addon messages (every addon's together) reach it in a short time, and every addon the player
+-- runs shares that count. Over budget, messages wait; the most needed goes first (answers, then hellos, then
+-- statuses, then item questions), and questions that waited too long are dropped. The frame runs only while
+-- something waits. A message can carry the item string of the question it ends; questionSent and questionDropped
+-- (set further down) hear when it goes out or is dropped.
 local queue = {}
 local questionSent, questionDropped
 local sender = CreateFrame("Frame")
 sender:Hide()
 local lastSent = -math.huge
-local BYTE_S, BYTE_R = ("S"):byte(), ("R"):byte()
+local BYTE_S, BYTE_R, BYTE_Q = ("S"):byte(), ("R"):byte(), ("Q"):byte()
+local RANK = { [("N"):byte()] = 1, [("H"):byte()] = 2, [BYTE_R] = 2, [BYTE_S] = 3, [BYTE_Q] = 4 }
+
+-- The send times of the last BUDGET messages, oldest at ringPos.
+local sentTimes, ringPos = {}, 1
+
+local function underBudget(now)
+	local oldest = sentTimes[ringPos]
+	return not oldest or now - oldest >= BUDGET_SPAN
+end
 
 -- When each player was last whispered this character's status (S or R, sent on its own or as an answer), so asking
 -- within a minute of getting it goes unanswered.
 local sharedAt = {}
 
+local function dropStale(now)
+	for i = #queue, 1, -1 do
+		local m = queue[i]
+		if m[1]:byte() == BYTE_Q and now - m[5] >= QUESTION_STALE then
+			table.remove(queue, i)
+			if m[4] then questionDropped(m[4]) end
+		end
+	end
+end
+
+local function nextIndex()
+	local best, bestRank
+	for i = 1, #queue do
+		local rank = RANK[queue[i][1]:byte()] or 3
+		if not bestRank or rank < bestRank then best, bestRank = i, rank end
+	end
+	return best
+end
+
 sender:SetScript("OnUpdate", function(self)
-	if GetTime() - lastSent >= SEND_GAP then
-		local m = table.remove(queue, 1)
-		if m then
+	local now = GetTime()
+	if now - lastSent >= SEND_GAP and underBudget(now) then
+		dropStale(now)
+		local i = nextIndex()
+		if i then
+			local m = table.remove(queue, i)
 			SendAddonMessage(PREFIX, m[1], m[2], m[3])
-			lastSent = GetTime()
+			lastSent = now
+			sentTimes[ringPos] = now
+			ringPos = ringPos % BUDGET + 1
 			local kind = m[1]:byte()
 			if m[2] == "WHISPER" and (kind == BYTE_S or kind == BYTE_R) then sharedAt[m[3]] = time() end
 			if m[4] then questionSent(m[4]) end
@@ -52,7 +94,7 @@ sender:SetScript("OnUpdate", function(self)
 end)
 
 local function send(msg, channel, target, lastOf)
-	queue[#queue + 1] = { msg, channel, target, lastOf }
+	queue[#queue + 1] = { msg, channel, target, lastOf, GetTime() }
 	sender:Show()
 end
 
@@ -98,15 +140,27 @@ function Friends.Relations()
 	return out
 end
 
--- Whispers every online friend; the last whisper carries lastOf. Nothing goes to the guild or the group: most
--- guilds are a player's own alts, groups have other addons for this, and every message counts toward the server's
--- limit. knownOnly: just the friends whose Companion has sent a status before. Returns how many were queued.
-function Friends.WhisperFriends(msg, lastOf, knownOnly)
-	local count = 0
+-- Whether a player's Companion has sent this account a status.
+local function known(name)
+	local rec = SC.db.friends[name]
+	return rec ~= nil and not rec.own
+end
+Friends.Known = known
+
+-- Whispers online friends; the last whisper carries lastOf. Nothing goes to the guild or the group: most guilds
+-- are a player's own alts, groups have other addons for this, and every message counts toward the server's limit.
+-- Friends whose Companion has sent a status always get it; with knownOnly, only they do. Otherwise a friend never
+-- heard from is tried at most once a day (SC.db.probedAt), so friends without Companion cost almost nothing while
+-- one who installs it is still found. Names in skip are left out. Returns how many were queued.
+function Friends.WhisperFriends(msg, lastOf, knownOnly, skip)
+	local count, now = 0, time()
+	local probed = SC.db.probedAt
 	for i = 1, GetNumFriends() do
 		local name, _, _, _, connected = GetFriendInfo(i)
-		local rec = name and SC.db.friends[name]
-		if name and connected and (not knownOnly or (rec and not rec.own)) then
+		local isKnown = name and known(name)
+		local probe = name and not knownOnly and not isKnown and (not probed[name] or now - probed[name] >= PROBE_EVERY)
+		if connected and (isKnown or probe) and not (skip and skip[name]) then
+			if probe then probed[name] = now end
 			send(msg, "WHISPER", name)
 			count = count + 1
 		end
@@ -163,8 +217,10 @@ local function greeting()
 	return status and ("R" .. status:sub(2)) or ("H;" .. VERSION)
 end
 
--- Whispers this character's status (if shared) to online friends; with hello the same message asks for theirs.
-function Friends.SendStatus(hello)
+-- With hello, whispers online friends a message asking for their status (carrying this character's own when it's
+-- shared), leaving out those in skip; without, whispers this character's status (if shared) to friends whose
+-- Companion is known.
+function Friends.SendStatus(hello, skip)
 	local msg
 	if hello then
 		msg = greeting()
@@ -172,7 +228,25 @@ function Friends.SendStatus(hello)
 	else
 		msg = SC.db.share and Friends.Status()
 	end
-	if msg then Friends.WhisperFriends(msg) end
+	if msg then
+		Friends.WhisperFriends(msg, nil, not hello, skip)
+		if msg:byte() ~= ("H"):byte() then Friends.statusAt = GetTime() end
+	end
+end
+
+-- The login hello. A /reload or a relog of the same character soon after (SC.db.lastHello) greets only friends who
+-- came online since: the others already have this character's status, and their records are saved.
+local function loginHello()
+	local guid, now = UnitGUID("player"), time()
+	local last = SC.db.lastHello
+	local skip = last and last.guid == guid and now - last.at < RELOAD_WINDOW and last.online or nil
+	local online = {}
+	for i = 1, GetNumFriends() do
+		local name, _, _, _, connected = GetFriendInfo(i)
+		if name and connected then online[name] = true end
+	end
+	SC.db.lastHello = { guid = guid, at = now, online = online }
+	Friends.SendStatus(true, skip)
 end
 
 -- Asks everyone again, at most once a minute; whether it asked.
@@ -182,7 +256,7 @@ function Friends.Refresh()
 	return ask
 end
 
--- One pending status send: the latest call's time wins, hello accumulates.
+-- One pending status send: the latest call's time wins, hello (the login hello) accumulates.
 local timer = CreateFrame("Frame")
 timer:Hide()
 local statusAt, pendingHello = 0, false
@@ -191,7 +265,7 @@ timer:SetScript("OnUpdate", function(self)
 		self:Hide()
 		local hello = pendingHello
 		pendingHello = false
-		Friends.SendStatus(hello)
+		if hello then loginHello() else Friends.SendStatus(false) end
 	end
 end)
 
@@ -279,9 +353,9 @@ function Friends.Ask(link)
 	local id = str and itemId(str)
 	local attunable = id and (not IsAttunableBySomeone or IsAttunableBySomeone(id))
 	if attunable then
-		local q = Friends.queries[str] or { asked = 0, answers = {} }
+		local q = Friends.queries[str] or { answers = {} }
 		Friends.queries[str] = q
-		if time() - q.asked >= QUERY_COOLDOWN and pendingQuery ~= str then
+		if (not q.asked or time() - q.asked >= QUERY_COOLDOWN) and pendingQuery ~= str then
 			pendingQuery, queryAt = str, GetTime() + HOVER_DELAY
 			querier:Show()
 		end
@@ -369,7 +443,7 @@ end
 -- A question cut short by a newer one can be asked again in full.
 questionDropped = function(str)
 	local q = Friends.queries[str]
-	q.state, q.asked = nil, 0
+	q.state, q.asked = nil, nil
 end
 
 local function addAnswer(tt, entry, a)
@@ -464,8 +538,9 @@ local function answered(name, str, forge, progress)
 	end
 end
 
--- Friends who came online, by when to ask them for their status. Their own login hello usually arrives first and
--- gets an answer, which drops the ask.
+-- Friends whose Companion is known who came online, by when to ask them for their status. Their own login hello
+-- usually arrives first and gets an answer, which drops the ask. Friends never heard from aren't asked: they'd find
+-- this character through their own login hello if they ran Companion.
 local askAt = {}
 
 local function reply(from)
@@ -475,6 +550,20 @@ local function reply(from)
 		sharedAt[from] = time()
 		send(status, "WHISPER", from)
 	end
+end
+
+-- Answers to one player's item questions, at most ANSWER_CAP in ANSWER_SPAN seconds, so a friend going through
+-- their bags can't spend this character's share of the server's limit.
+local answerCount, answerSince = {}, {}
+
+local function answerAllowed(from)
+	local now = GetTime()
+	if not answerSince[from] or now - answerSince[from] >= ANSWER_SPAN then
+		answerSince[from], answerCount[from] = now, 0
+	end
+	local allowed = answerCount[from] < ANSWER_CAP
+	if allowed then answerCount[from] = answerCount[from] + 1 end
+	return allowed
 end
 
 -- Messages from the guild and group channels come from members (older versions still send there); a whisper counts
@@ -493,7 +582,9 @@ function Friends.Receive(prefix, msg, channel, from)
 				if kind == "R" then reply(from) end
 			elseif kind == "Q" and SC.db.share and f[3] then
 				local forge, progress = Friends.Need(f[3])
-				if forge then send(table.concat({ "N", VERSION, f[3], forge, progress }, ";"), "WHISPER", from) end
+				if forge and answerAllowed(from) then
+					send(table.concat({ "N", VERSION, f[3], forge, progress }, ";"), "WHISPER", from)
+				end
 			elseif kind == "N" and f[3] then
 				answered(from, f[3], f[4], f[5])
 			end
@@ -592,6 +683,9 @@ SC:OnLoad(function()
 		local stale = rec.own and not rec.name
 		if stale or not rec.seen or now - rec.seen > FORGET_AFTER then SC.db.friends[key] = nil end
 	end
+	for name, at in pairs(SC.db.probedAt) do
+		if now - at >= PROBE_EVERY then SC.db.probedAt[name] = nil end
+	end
 	Friends.AccountId()
 end)
 
@@ -630,7 +724,7 @@ SC:On("FRIENDLIST_UPDATE", function()
 		local name, _, _, _, connected = GetFriendInfo(i)
 		if name and connected then
 			onlineNow[name] = true
-			if friendsKnown and not onlineBefore[name] then
+			if friendsKnown and not onlineBefore[name] and known(name) then
 				askAt[name] = GetTime() + ONLINE_DELAY
 				asker:Show()
 			end
@@ -644,6 +738,8 @@ end)
 
 SC:On("CHAT_MSG_ADDON", Friends.Receive)
 
+-- A status follows attunes once they've stopped for a while, and at most once per STATUS_GAP.
 SC:OnCustomEvent("SYNASTRIA_ITEM_ATTUNED", function()
-	Friends.Schedule(ATTUNED_DELAY, false)
+	local wait = (Friends.statusAt or -math.huge) + STATUS_GAP - GetTime()
+	Friends.Schedule(math.max(ATTUNED_DELAY, wait), false)
 end)
