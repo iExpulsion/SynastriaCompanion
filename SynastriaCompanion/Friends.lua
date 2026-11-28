@@ -16,7 +16,7 @@ local LOGIN_DELAY, ONLINE_DELAY, ATTUNED_DELAY = 5, 10, 30
 local STATUS_GAP = 300
 local RELOAD_WINDOW = 600
 local PROBE_EVERY = 86400
-local HOVER_DELAY, DONE_DELAY = 0.5, 2
+local HOVER_DELAY, DONE_DELAY = 1, 2
 local HELLO_COOLDOWN = 60
 local QUERY_COOLDOWN, ANSWER_TTL = 120, 600
 local ANSWER_CAP, ANSWER_SPAN = 10, 60
@@ -98,6 +98,20 @@ local function send(msg, channel, target, lastOf)
 	sender:Show()
 end
 
+-- Whispers a message at once, outside the gap, when the budget has room; whether it went. Synastria counts addon
+-- messages per minute, so a short burst costs no more than the same messages spread out.
+local function sendNow(msg, target)
+	local now = GetTime()
+	local ok = underBudget(now)
+	if ok then
+		SendAddonMessage(PREFIX, msg, "WHISPER", target)
+		lastSent = now
+		sentTimes[ringPos] = now
+		ringPos = ringPos % BUDGET + 1
+	end
+	return ok
+end
+
 -- Drops waiting messages of one kind (the text before the first ";").
 local function unqueue(kind)
 	for i = #queue, 1, -1 do
@@ -151,9 +165,10 @@ Friends.Known = known
 -- are a player's own alts, groups have other addons for this, and every message counts toward the server's limit.
 -- Friends whose Companion has sent a status always get it; with knownOnly, only they do. Otherwise a friend never
 -- heard from is tried at most once a day (SC.db.probedAt), so friends without Companion cost almost nothing while
--- one who installs it is still found. Names in skip are left out. Returns how many were queued.
-function Friends.WhisperFriends(msg, lastOf, knownOnly, skip)
-	local count, now = 0, time()
+-- one who installs it is still found. Names in skip are left out. With instant, each goes out at once while the
+-- budget has room, and the rest wait in the queue. Returns how many were sent or queued.
+function Friends.WhisperFriends(msg, lastOf, knownOnly, skip, instant)
+	local count, queued, now = 0, nil, time()
 	local probed = SC.db.probedAt
 	for i = 1, GetNumFriends() do
 		local name, _, _, _, connected = GetFriendInfo(i)
@@ -161,11 +176,18 @@ function Friends.WhisperFriends(msg, lastOf, knownOnly, skip)
 		local probe = name and not knownOnly and not isKnown and (not probed[name] or now - probed[name] >= PROBE_EVERY)
 		if connected and (isKnown or probe) and not (skip and skip[name]) then
 			if probe then probed[name] = now end
-			send(msg, "WHISPER", name)
+			if not (instant and sendNow(msg, name)) then
+				send(msg, "WHISPER", name)
+				queued = queue[#queue]
+			end
 			count = count + 1
 		end
 	end
-	if count > 0 then queue[#queue][4] = lastOf end
+	if queued then
+		queued[4] = lastOf
+	elseif count > 0 and lastOf then
+		questionSent(lastOf)
+	end
 	return count
 end
 
@@ -339,7 +361,7 @@ querier:SetScript("OnUpdate", function(self)
 			local q = Friends.queries[str]
 			q.asked = time()
 			unqueue("Q")
-			q.sentTo = Friends.WhisperFriends("Q;" .. VERSION .. ";" .. str, str, true)
+			q.sentTo = Friends.WhisperFriends("Q;" .. VERSION .. ";" .. str, str, true, nil, true)
 			q.state = q.sentTo > 0 and "asking" or "done"
 			if q.state == "done" then finishQuestion(str) end
 		end
