@@ -241,8 +241,8 @@ end
 
 -- With hello, whispers online friends a message asking for their status (carrying this character's own when it's
 -- shared), leaving out those in skip; without, whispers this character's status (if shared) to friends whose
--- Companion is known.
-function Friends.SendStatus(hello, skip)
+-- Companion is known. With instant, the whispers go out at once while the budget has room.
+function Friends.SendStatus(hello, skip, instant)
 	local msg
 	if hello then
 		msg = greeting()
@@ -251,7 +251,7 @@ function Friends.SendStatus(hello, skip)
 		msg = SC.db.share and Friends.Status()
 	end
 	if msg then
-		Friends.WhisperFriends(msg, nil, not hello, skip)
+		Friends.WhisperFriends(msg, nil, not hello, skip, instant)
 		if msg:byte() ~= ("H"):byte() then Friends.statusAt = GetTime() end
 	end
 end
@@ -271,10 +271,10 @@ local function loginHello()
 	Friends.SendStatus(true, skip)
 end
 
--- Asks everyone again, at most once a minute; whether it asked.
+-- Asks everyone again, all at once since the player is watching, at most once a minute; whether it asked.
 function Friends.Refresh()
 	local ask = not Friends.helloAt or time() - Friends.helloAt >= HELLO_COOLDOWN
-	if ask then Friends.SendStatus(true) end
+	if ask then Friends.SendStatus(true, nil, true) end
 	return ask
 end
 
@@ -605,7 +605,8 @@ function Friends.Receive(prefix, msg, channel, from)
 			elseif kind == "Q" and SC.db.share and f[3] then
 				local forge, progress = Friends.Need(f[3])
 				if forge and answerAllowed(from) then
-					send(table.concat({ "N", VERSION, f[3], forge, progress }, ";"), "WHISPER", from)
+					local answer = table.concat({ "N", VERSION, f[3], forge, progress }, ";")
+					if not sendNow(answer, from) then send(answer, "WHISPER", from) end
 				end
 			elseif kind == "N" and f[3] then
 				answered(from, f[3], f[4], f[5])
