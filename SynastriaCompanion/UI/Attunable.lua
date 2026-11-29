@@ -81,6 +81,37 @@ local function textOf(options, value, fallback)
 	return fallback
 end
 
+-- The mode menu: each group's heading over its modes, by their short names.
+local function modeMenu()
+	local menu, group = {}, nil
+	for _, m in ipairs(Attune.MODES) do
+		if m.group ~= group then
+			group = m.group
+			menu[#menu + 1] = { heading = group }
+		end
+		menu[#menu + 1] = { value = m.value, text = m.short, tooltip = m.tooltip }
+	end
+	return menu
+end
+
+-- The slot menu, grouped as the character sheet does: armor, jewelry, weapons, then shirt and tabard.
+local SLOT_GROUPS = {
+	{ "Armor", "INVTYPE_HEAD", "INVTYPE_SHOULDER", "INVTYPE_CLOAK", "INVTYPE_CHEST", "INVTYPE_WRIST", "INVTYPE_HAND",
+		"INVTYPE_WAIST", "INVTYPE_LEGS", "INVTYPE_FEET" },
+	{ "Jewelry", "INVTYPE_NECK", "INVTYPE_FINGER", "INVTYPE_TRINKET" },
+	{ "Weapons", "INVTYPE_WEAPON", "INVTYPE_2HWEAPON", "INVTYPE_SHIELD", "INVTYPE_HOLDABLE", "INVTYPE_RANGED",
+		"INVTYPE_RELIC" },
+	{ "Cosmetic", "INVTYPE_BODY", "INVTYPE_TABARD" },
+}
+local function slotMenu()
+	local menu = { { value = false, text = "All" } }
+	for _, g in ipairs(SLOT_GROUPS) do
+		menu[#menu + 1] = { heading = g[1] }
+		for i = 2, #g do menu[#menu + 1] = { value = g[i], text = Attune.SlotLabel(g[i]) } end
+	end
+	return menu
+end
+
 local function setShown(f, shown)
 	if shown then f:Show() else f:Hide() end
 end
@@ -455,7 +486,7 @@ local function create(parent, width, height)
 	panel.name:SetScript("OnEnterPressed", panel.name.ClearFocus)
 
 	panel.mode = S.Dropdown(panel, colW, function(v) set("mode", v) end)
-	panel.mode:SetOptions(Attune.MODES)
+	panel.mode:SetOptions(modeMenu())
 	panel.mode:SetPoint("LEFT", panel.name, "RIGHT", GAP, 0)
 
 	panel.class = S.Dropdown(panel, colW, function(v) set("class", v or nil) end)
@@ -485,9 +516,7 @@ local function create(parent, width, height)
 	panel.rarity:SetPoint("TOPLEFT", colX(1), rowY(2))
 
 	panel.slot = S.Dropdown(panel, colW, function(v) set("slot", v or nil) end)
-	local slots = { { value = false, text = "All" } }
-	for _, s in ipairs(Attune.SLOTS) do slots[#slots + 1] = { value = s[1], text = s[2] } end
-	panel.slot:SetOptions(slots)
+	panel.slot:SetOptions(slotMenu())
 	panel.slot:SetPoint("TOPLEFT", colX(2), rowY(2))
 
 	panel.mythic = triDropdown(colW, "mythic")

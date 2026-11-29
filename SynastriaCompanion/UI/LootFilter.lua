@@ -422,21 +422,26 @@ local host = {
 
 function templateOptions()
 	local LT, options = SC.LootTemplates, {}
-	for _, t in ipairs(LT.List("filters")) do
-		options[#options + 1] = { value = { filter = t.name }, text = "Load Filter: " .. t.name,
+	local filters, rules = LT.List("filters"), LT.List("rules")
+	if #filters > 0 then options[#options + 1] = { heading = "Load Filter" } end
+	for _, t in ipairs(filters) do
+		options[#options + 1] = { value = { filter = t.name }, text = t.name,
 			tooltip = LT.Describe("filters", t) .. ". Replaces the filter in the editor; Apply saves it." }
 	end
-	for _, t in ipairs(LT.List("rules")) do
-		options[#options + 1] = { value = { rule = t.name }, text = "Add Rule: " .. t.name,
+	if #rules > 0 then options[#options + 1] = { heading = "Add Rule" } end
+	for _, t in ipairs(rules) do
+		options[#options + 1] = { value = { rule = t.name }, text = t.name,
 			tooltip = LT.Describe("rules", t) .. ". Adds it at the bottom; Apply saves it." }
 	end
-	options[#options + 1] = { value = "saveFilter", text = "Save Filter as Template...",
-		tooltip = "Save every rule and option, as they are in the editor, under a name." }
+	options[#options + 1] = { heading = "Templates" }
+	options[#options + 1] = { value = "saveFilter", text = "Save Filter...",
+		tooltip = "Save every rule and option, as they are in the editor, as a template." }
 	if host.rule() then
-		options[#options + 1] = { value = "saveRule", text = "Save Rule as Template...",
-			tooltip = "Save the selected rule under a name, to add to any filter." }
+		options[#options + 1] = { value = "saveRule", text = "Save Rule...",
+			tooltip = "Save the selected rule as a template, to add to any filter." }
 	end
-	options[#options + 1] = { value = "manage", text = "Manage Templates...", tooltip = "Load, rename or delete your templates." }
+	options[#options + 1] = { value = "manage", text = "Manage...", tooltip = "Load, rename or delete your templates." }
+	options[#options + 1] = { heading = "Share" }
 	options[#options + 1] = { value = "import", text = "Import Filter...",
 		tooltip = "Replace your whole loot filter, options too, with a shared one." }
 	options[#options + 1] = { value = "export", text = "Export Filter...", tooltip = "Copy every rule and option as text to share it." }

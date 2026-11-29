@@ -6,12 +6,16 @@ local SC = NS.SC
 local Attune = { items = nil, scanning = false, progress = 0 }
 SC.Attune = Attune
 
+-- text is the closed dropdown's label; the menu lists each group's modes by their short names under its heading.
 Attune.MODES = {
-	{ value = 0, text = "Attunable (Char)", tooltip = "Items this character can attune and hasn't yet." },
-	{ value = 4, text = "Attunable (Acc)", tooltip = "Items any class on the account can attune that nobody has yet." },
-	{ value = 1, text = "Attuned (Char)", tooltip = "Items this character can attune that are already attuned." },
-	{ value = 2, text = "Attuned (Acc)", tooltip = "Every attuned item." },
-	{ value = 3, text = "All", tooltip = "Every item anyone on the account can attune." },
+	{ value = 0, text = "Attunable (Char)", short = "Attunable", group = "This Character",
+		tooltip = "Items this character can attune and hasn't yet." },
+	{ value = 1, text = "Attuned (Char)", short = "Attuned", group = "This Character",
+		tooltip = "Items this character can attune that are already attuned." },
+	{ value = 4, text = "Attunable (Acc)", short = "Attunable", group = "Account",
+		tooltip = "Items any class on the account can attune that nobody has yet." },
+	{ value = 2, text = "Attuned (Acc)", short = "Attuned", group = "Account", tooltip = "Every attuned item." },
+	{ value = 3, text = "All", short = "All Items", group = "Account", tooltip = "Every item anyone on the account can attune." },
 }
 local CHAR_POOL = { [0] = true, [1] = true }
 local UNATTUNED_ONLY = { [0] = true, [4] = true }

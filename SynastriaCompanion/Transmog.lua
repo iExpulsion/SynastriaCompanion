@@ -39,12 +39,19 @@ Transmog.SLOTS = {
 }
 Transmog.MAIN_HAND, Transmog.OFF_HAND = MAIN_HAND, OFF_HAND
 
+-- Grouped under headings in the menu; label is the closed dropdown's text where the short name needs its group.
 local WEAPONS = {
-	{ value = 768 + 1, text = "One-Handed Axe" }, { value = 768 + 2, text = "Two-Handed Axe" },
-	{ value = 768 + 5, text = "One-Handed Mace" }, { value = 768 + 6, text = "Two-Handed Mace" },
-	{ value = 768 + 7, text = "Polearm" }, { value = 768 + 8, text = "One-Handed Sword" },
-	{ value = 768 + 9, text = "Two-Handed Sword" }, { value = 768 + 11, text = "Staff" },
-	{ value = 768 + 14, text = "Fist Weapon" }, { value = 768 + 16, text = "Dagger" },
+	{ heading = "One-Handed" },
+	{ value = 768 + 1, text = "Axe", label = "One-Handed Axe" },
+	{ value = 768 + 5, text = "Mace", label = "One-Handed Mace" },
+	{ value = 768 + 8, text = "Sword", label = "One-Handed Sword" },
+	{ value = 768 + 16, text = "Dagger" }, { value = 768 + 14, text = "Fist Weapon" },
+	{ heading = "Two-Handed" },
+	{ value = 768 + 2, text = "Axe", label = "Two-Handed Axe" },
+	{ value = 768 + 6, text = "Mace", label = "Two-Handed Mace" },
+	{ value = 768 + 9, text = "Sword", label = "Two-Handed Sword" },
+	{ value = 768 + 7, text = "Polearm" }, { value = 768 + 11, text = "Staff" },
+	{ heading = "Other" },
 	{ value = 768 + 21, text = "Fishing Pole" },
 }
 
@@ -60,7 +67,8 @@ Transmog.FILTERS = {
 	armor = withAll({ { value = 2, text = "Cloth" }, { value = 3, text = "Leather" }, { value = 4, text = "Mail" },
 		{ value = 5, text = "Plate" } }),
 	mainHand = withAll(WEAPONS),
-	offHand = withAll(WEAPONS, { { value = 1280 + 1, text = "Held in Off Hand" }, { value = 1280 + 7, text = "Shield" } }),
+	offHand = withAll(WEAPONS, { { heading = "Off Hand" }, { value = 1280 + 1, text = "Held in Off Hand" },
+		{ value = 1280 + 7, text = "Shield" } }),
 	ranged = withAll({ { value = 768 + 3, text = "Bow" }, { value = 768 + 4, text = "Gun" },
 		{ value = 768 + 17, text = "Thrown" }, { value = 768 + 19, text = "Crossbow" }, { value = 768 + 20, text = "Wand" } }),
 }

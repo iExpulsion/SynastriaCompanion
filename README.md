@@ -184,7 +184,7 @@ the **Templates** menu at the bottom cover the whole filter. **Reset to Default*
 **Templates** saves filters and rules for all your characters, so you can switch setups without rebuilding them. Save
 the whole filter (every rule and option) as a template, such as one for leveling and one for raids, and load it to
 replace the filter in the editor. Save a single rule, like one that skips junk, and add it to any filter. Loaded
-templates wait for **Apply** like any other change, so **Discard** takes one back. **Manage Templates** renames and
+templates wait for **Apply** like any other change, so **Discard** takes one back. **Manage** renames and
 deletes them. If Synastria Build Suite's Hunt Gear adds rules to your filter, sync it again after loading a filter.
 
 ![Auto Loot: the rule list with each rule's action, and the selected rule's match setting and item conditions](docs/images/auto-loot.png)

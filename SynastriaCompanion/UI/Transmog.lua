@@ -534,7 +534,7 @@ local function renderItems()
 	iv.filterKey = hand and "h" .. hand or slot
 	if filters then
 		iv.filter:SetOptions(filters)
-		for _, o in ipairs(filters) do if o.value == iv.filterValue then iv.filter:SetText(o.text) end end
+		for _, o in ipairs(filters) do if o.value == iv.filterValue then iv.filter:SetText(o.label or o.text) end end
 		iv.filter:Show()
 	else
 		iv.filter:Hide()
