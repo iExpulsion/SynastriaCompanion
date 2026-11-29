@@ -25,7 +25,7 @@ local function createMenu()
 	tinsert(UISpecialFrames, "SynastriaCompanionMinimapMenu")
 	-- rows sit inside the menu's border, however thick the theme draws it
 	local m = S.metrics.menuInset
-	local y, section = 3 + m, nil
+	local y, section, width = 3 + m, nil, MENU_W
 	for _, screen in ipairs(SC.Window.Ordered()) do
 		if screen.section ~= section then
 			section = screen.section
@@ -36,7 +36,6 @@ local function createMenu()
 		item:SetHeight(ROW_H)
 		item:SetPoint("TOPLEFT", m, -y)
 		item:SetPoint("TOPRIGHT", -m, -y)
-		item:SetWidth(MENU_W - 2 * m)
 		S.Highlight(item)
 		local icon = item:CreateTexture(nil, "ARTWORK")
 		icon:SetSize(MENU_ICON, MENU_ICON)
@@ -47,6 +46,7 @@ local function createMenu()
 		local text = S.Text(item, "small")
 		text:SetPoint("LEFT", icon, "RIGHT", 6, 0)
 		text:SetText(screen.label)
+		width = math.max(width, 2 * m + S.PAD + 6 + MENU_ICON + 6 + math.ceil(text:GetStringWidth() or 0) + S.PAD)
 		local function pick()
 			menu:Hide()
 			SC.Window.Open(screen.key)
@@ -55,7 +55,7 @@ local function createMenu()
 		SC.SecureCast.Overlay(item, { spell = function() return SC.SecureCast.ScreenSpell(screen) end, onClick = pick })
 		y = y + ROW_H
 	end
-	menu:SetHeight(y + 3 + m)
+	menu:SetSize(width, y + 3 + m)
 	S.TrackPopup(menu)
 end
 
