@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.14.0
+
+### Themes
+
+- **DragonUI:** With DragonUI installed, the **Theme** menu in the title bar offers a DragonUI theme: metal-framed
+  windows on rock, red buttons, and DragonUI's own dropdowns, checkboxes and scroll bars.
+- **Cognac:** Scroll bars have a gold capsule for their thumb, and button labels sit centered on their plates.
+- **A Missing Theme Stays Picked:** If a theme you picked comes from another addon, such as DragonUI, and that addon
+  is off for a session, Companion draws its default theme meanwhile and goes back to yours once it's back. Hovering
+  the **Theme** menu says so.
+- **Themes from Other Addons:** Theme pack addons can add their own themes to the **Theme** menu.
+
+### Menus
+
+- **Grouped Menus:** Auto Loot's **Templates** menu lists filters under **Load Filter** and rules under **Add Rule**,
+  then **Templates** and **Share**, without repeating those words on each item. Attunable Items' **Mode** menu groups
+  its modes under **This Character** and **Account**, its **Slot** menu groups armor, jewelry, weapons and cosmetic
+  slots, and Transmog's weapon filter groups one- and two-handed weapons. Closed dropdowns keep their full labels.
+- **Menus Fit Their Choices:** Dropdown menus and the minimap button's menu grow to fit their longest choice instead
+  of cutting it off.
+- **Dropdown Tooltips:** Hovering a dropdown shows its choice in a tooltip only when the choice is cut off.
+
 ## 1.13.0
 
 ### Friends
