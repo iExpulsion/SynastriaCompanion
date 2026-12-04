@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.1
+
+### Themes
+
+- **DragonUI:** Dropdowns are as big as the buttons beside them, and titles sit in the middle of the title band.
+
 ## 1.14.0
 
 ### Themes
