@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14.3
+
+### Resource Bank
+
+- **Inks:** Listed under Inscription instead of Engineering. Engineer's Ink stays in Engineering.
+- **Jewelcrafting:** Cut gems, settings, wire and other jewelcrafting materials are listed under Gems.
+- **Vellums:** Armor and weapon vellums are listed under Enchanting.
+- **Rune Thread:** Listed under Cloth instead of Orbs & Runes.
+- **Stormwind Seasoning Salts:** Listed under Cooking instead of Ores & Metals.
+
 ## 1.14.2
 
 ### Resource Bank
