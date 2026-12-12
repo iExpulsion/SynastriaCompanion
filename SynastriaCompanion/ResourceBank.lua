@@ -29,18 +29,24 @@ local OTHER_GROUPS = {
 	{ "flux", "Metal & Stone" }, { "salt", "Metal & Stone" }, { "vitriol", "Metal & Stone" },
 }
 
-local function otherGroup(name, fallback)
+-- The game files inks as Trade Goods > Parts, with the engineering parts.
+local PARTS_GROUPS = {
+	{ "ink", "Inscription" },
+}
+
+local function nameGroup(rules, name, fallback)
 	local lower = (name or ""):lower()
-	for _, rule in ipairs(OTHER_GROUPS) do
+	for _, rule in ipairs(rules) do
 		if lower:find("%f[%a]" .. rule[1] .. "s?%f[%A]") then return rule[2] end
 	end
 	return fallback
 end
 
 -- Items the game files under the wrong group. Greater Cosmic Essence is Trade Goods > Elemental in the item data,
--- unlike every other essence.
+-- unlike every other essence; Engineer's Ink is an engineering part, unlike the other inks.
 local BY_ID = {
 	[34055] = "Enchanting",
+	[10647] = "Engineering",
 }
 
 -- Game groups shown under another name.
@@ -83,7 +89,7 @@ function Bank.Sections(present)
 end
 
 -- The group an item is listed under: its subclass for trade goods (Metal & Stone, Herb, Cloth...), otherwise its
--- class (Gem, Consumable...). Other and Miscellaneous are regrouped by name; a few items are placed by ID.
+-- class (Gem, Consumable...). Other, Miscellaneous and Parts are regrouped by name; a few items are placed by ID.
 local function group(name, class, subclass, id)
 	local result = BY_ID[id]
 	if not result then
@@ -91,7 +97,11 @@ local function group(name, class, subclass, id)
 		local trade, misc = classes[6] or "Trade Goods", classes[11] or "Miscellaneous"
 		result = (class and class ~= "") and class or "Other"
 		if subclass and subclass ~= "" and class == trade then result = subclass end
-		if result == "Other" or result == misc then result = otherGroup(name, result) end
+		if result == "Other" or result == misc then
+			result = nameGroup(OTHER_GROUPS, name, result)
+		elseif result == "Parts" then
+			result = nameGroup(PARTS_GROUPS, name, result)
+		end
 	end
 	return RENAMED[result] or result
 end
