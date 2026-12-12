@@ -109,16 +109,17 @@ local function group(name, class, subclass, id)
 end
 Bank.Group = group
 
--- Every stored item: { id, name, link, quality, icon, count, recent, group }.
+-- Every stored item: { id, name, link, quality, icon, count, recent, group, crafted }. Crafted is false for all
+-- after an update that added Data\Crafted.lua until the game restarts.
 function Bank.Items()
-	local out = {}
+	local out, crafted = {}, NS.Crafted or {}
 	for i = 1, GetCustomGameDataCount(STORED) or 0 do
 		local id = GetCustomGameDataIndex(STORED, i) or 0
 		if id > 0 and id < 60000 then
 			local name, link, quality, _, _, class, subclass, _, _, icon = GetItemInfoCustom(id)
 			out[#out + 1] = { id = id, name = (name and name ~= "") and name or "Unknown Item", link = link,
 				quality = quality or 1, icon = icon, count = GetCustomGameData(STORED, id) or 0,
-				recent = GetCustomGameData(RECENT, id) or 0, group = group(name, class, subclass, id) }
+				recent = GetCustomGameData(RECENT, id) or 0, group = group(name, class, subclass, id), crafted = crafted[id] == true }
 		end
 	end
 	return out

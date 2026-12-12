@@ -29,11 +29,14 @@ local SORT = {
 	recent = function(i) return i.recent end,
 }
 
+-- Sorted by name inside one type, raw materials come before crafted ones (ores, then bars).
 local function sortItems(items)
 	local get = SORT[state.sort] or SORT.name
+	local rawFirst = state.sort == "name" and state.type ~= nil and state.type ~= RECENT_KEY
 	local values = {}
 	for _, i in ipairs(items) do values[i] = get(i) end
 	table.sort(items, function(a, b)
+		if rawFirst and a.crafted ~= b.crafted then return b.crafted end
 		local va, vb = values[a], values[b]
 		if va == vb then return a.name:upper() < b.name:upper() end
 		if state.desc then return va > vb end

@@ -22,6 +22,7 @@ LootFilter.lua
 LootTemplates.lua
 Perks.lua
 Data\ItemSets.lua
+Data\Crafted.lua
 Transmog.lua
 UI\Style.lua
 UI\Skins\Cognac\Atlas.lua
