@@ -14,10 +14,12 @@ local WITHDRAW, DEPOSIT, DEPOSIT_ALL = 7, 8, 9
 local OTHER_GROUPS = {
 	{ "pigment", "Inscription" }, { "ink", "Inscription" }, { "parchment", "Inscription" },
 	{ "vial", "Alchemy" }, { "flask", "Alchemy" }, { "oil", "Alchemy" }, { "mojo", "Alchemy" },
+	{ "thread", "Cloth" }, { "dye", "Cloth" }, { "soul essence", "Cloth" },
 	{ "orb", "Orbs & Runes" }, { "rune", "Orbs & Runes" },
 	{ "pearl", "Gem" },
 	{ "snapper", "Cooking" }, { "fish", "Cooking" }, { "suckerfish", "Cooking" }, { "blackmouth", "Cooking" },
 	{ "salmon", "Cooking" }, { "eel", "Cooking" }, { "squid", "Cooking" }, { "spice", "Cooking" },
+	{ "seasoning", "Cooking" },
 	{ "scale", "Leather" },
 	{ "saronite", "Metal & Stone" },
 	{ "mote", "Elemental" }, { "sunmote", "Elemental" },
@@ -25,8 +27,7 @@ local OTHER_GROUPS = {
 	{ "claw", "Creature Parts" }, { "tooth", "Creature Parts" }, { "talon", "Creature Parts" },
 	{ "ichor", "Creature Parts" }, { "eye", "Creature Parts" }, { "feather", "Creature Parts" },
 	{ "wing", "Creature Parts" }, { "horn", "Creature Parts" },
-	{ "thread", "Cloth" }, { "dye", "Cloth" }, { "soul essence", "Cloth" },
-	{ "flux", "Metal & Stone" }, { "salt", "Metal & Stone" }, { "vitriol", "Metal & Stone" },
+	{ "flux", "Metal & Stone" }, { "vitriol", "Metal & Stone" },
 }
 
 -- The game files inks as Trade Goods > Parts, with the engineering parts.
@@ -52,7 +53,8 @@ local BY_ID = {
 -- Game groups shown under another name.
 local RENAMED = {
 	Meat = "Cooking", ["Metal & Stone"] = "Ores & Metals", Herb = "Herbs", Leather = "Leather & Scales",
-	Gem = "Gems", Parts = "Engineering", Devices = "Engineering", Explosives = "Engineering",
+	Gem = "Gems", Jewelcrafting = "Gems", Parts = "Engineering", Devices = "Engineering", Explosives = "Engineering",
+	["Armor Enchantment"] = "Enchanting", ["Weapon Enchantment"] = "Enchanting",
 	Consumable = "Consumables", Quest = "Quest Items",
 }
 
