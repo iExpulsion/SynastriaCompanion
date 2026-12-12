@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.2
+
+### Resource Bank
+
+- **Greater Cosmic Essence:** Listed under Enchanting with the other essences, instead of Elemental.
+
 ## 1.14.1
 
 ### Themes
