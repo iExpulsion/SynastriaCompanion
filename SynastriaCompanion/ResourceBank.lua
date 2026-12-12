@@ -37,6 +37,12 @@ local function otherGroup(name, fallback)
 	return fallback
 end
 
+-- Items the game files under the wrong group. Greater Cosmic Essence is Trade Goods > Elemental in the item data,
+-- unlike every other essence.
+local BY_ID = {
+	[34055] = "Enchanting",
+}
+
 -- Game groups shown under another name.
 local RENAMED = {
 	Meat = "Cooking", ["Metal & Stone"] = "Ores & Metals", Herb = "Herbs", Leather = "Leather & Scales",
@@ -77,13 +83,16 @@ function Bank.Sections(present)
 end
 
 -- The group an item is listed under: its subclass for trade goods (Metal & Stone, Herb, Cloth...), otherwise its
--- class (Gem, Consumable...). Other and Miscellaneous are regrouped by name.
-local function group(name, class, subclass)
-	local classes = { GetAuctionItemClasses and GetAuctionItemClasses() }
-	local trade, misc = classes[6] or "Trade Goods", classes[11] or "Miscellaneous"
-	local result = (class and class ~= "") and class or "Other"
-	if subclass and subclass ~= "" and class == trade then result = subclass end
-	if result == "Other" or result == misc then result = otherGroup(name, result) end
+-- class (Gem, Consumable...). Other and Miscellaneous are regrouped by name; a few items are placed by ID.
+local function group(name, class, subclass, id)
+	local result = BY_ID[id]
+	if not result then
+		local classes = { GetAuctionItemClasses and GetAuctionItemClasses() }
+		local trade, misc = classes[6] or "Trade Goods", classes[11] or "Miscellaneous"
+		result = (class and class ~= "") and class or "Other"
+		if subclass and subclass ~= "" and class == trade then result = subclass end
+		if result == "Other" or result == misc then result = otherGroup(name, result) end
+	end
 	return RENAMED[result] or result
 end
 Bank.Group = group
@@ -97,7 +106,7 @@ function Bank.Items()
 			local name, link, quality, _, _, class, subclass, _, _, icon = GetItemInfoCustom(id)
 			out[#out + 1] = { id = id, name = (name and name ~= "") and name or "Unknown Item", link = link,
 				quality = quality or 1, icon = icon, count = GetCustomGameData(STORED, id) or 0,
-				recent = GetCustomGameData(RECENT, id) or 0, group = group(name, class, subclass) }
+				recent = GetCustomGameData(RECENT, id) or 0, group = group(name, class, subclass, id) }
 		end
 	end
 	return out
