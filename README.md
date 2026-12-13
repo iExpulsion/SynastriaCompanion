@@ -2,7 +2,7 @@
 
 Cleaner replacements for Synastria's own windows (WoW 3.3.5a), all in one window that matches
 [Synastria Build Suite](https://github.com/iExpulsion/SynastriaBuildSuite): your perks, transmog, your attuned stats, the
-attunable item search, the auto loot filter, the resource bank, the item database and the leaderboards, plus your friends' attunes. When the game would open
+attunable item search, the item affix manager, the auto loot filter, the resource bank, the item database and the leaderboards, plus your friends' attunes. When the game would open
 one of its windows, Companion opens instead.
 
 ![The Synastria Companion window on Attunable Items: the screens in the sidebar, filters across the top, and every attunable item in a sortable table](docs/images/attunable-items.png)
@@ -21,6 +21,8 @@ one of its windows, Companion opens instead.
 - **Live Filters:** searches and filters apply as you type, with no Search button, and no cap on results.
 - **Sortable Tables:** click any column heading to sort by it, and again to reverse it.
 - **Attuned Stats at a Glance:** every stat your attuned items give, with what this character actually gets.
+- **Affix Priority by Drag and Drop:** drag affixes into order, search them by name or stat, and see each stat's
+  share before you apply.
 - **Easier Loot Rules:** a searchable list of conditions, item icons with tooltips, counters for the rule and
   condition limits, and changes that wait for Apply.
 - **A Sorted Resource Bank:** materials by type, including the ones the game files as "Other", with what you carry
@@ -164,6 +166,23 @@ each item's forge level in the game's colors. The footer shows the attuned share
 
 Click an item to open it in the Item Database, or Shift-click it to link it.
 
+### Affix Manager
+
+The game's Item Affix Manager. When an item has more than one of its affixes attuned, the first one in this order
+is the one that's active. The order belongs to your talent spec and holds up to 16 affixes.
+
+Your spec's order is on the left, most wanted first. Drag an affix up or down to move it, and click its **X** or
+right-click it to take it out. **Load Preset** fills the order with one of the game's defaults: Strength DPS,
+Agility DPS, Tank or Caster. On the right is every affix: search by name or stat, or pick stats to see only the
+affixes that give them. With one stat picked, the affixes giving the most of it come first, with their share. Click
+an affix to add it to the end of the order. Hover any affix for its stats and each stat's share of the item's affix
+budget.
+
+Changes wait for **Apply**, which needs an innkeeper nearby; the footer says whether the server took them. **Reset**
+goes back to your spec's order. **Export** gives the order as the game's string, to share or to paste into another
+spec with **Import**; the game's own window and Synastria Build Suite read it too. Switching specs shows the new
+spec's order, and any changes you haven't applied stay, so you can apply them there.
+
 ### Auto Loot
 
 The game's loot filter. The rules are on the left, in the order they're checked: the first rule that matches an
@@ -264,6 +283,7 @@ buff show at the top. **Refresh** asks for a board again; the server answers at 
 | `/scomp transmog` | Opens Transmog (also `tmog`) |
 | `/scomp attuned` | Opens Attuned Stats (also `stats`) |
 | `/scomp attunable` | Opens Attunable Items |
+| `/scomp affixes` | Opens the Affix Manager (also `affix`) |
 | `/scomp lootfilter` | Opens Auto Loot (also `autoloot`) |
 | `/scomp bank` | Opens the Resource Bank |
 | `/scomp lootdb` | Opens the Item Database (also `itemdb`) |

@@ -16,6 +16,8 @@ Attune.lua
 LootDB.lua
 ResourceBank.lua
 Attuned.lua
+Data\AffixSizes.lua
+Affixes.lua
 Leaderboards.lua
 Friends.lua
 LootFilter.lua
@@ -39,6 +41,7 @@ UI\Perks.lua
 UI\Transmog.lua
 UI\Attunable.lua
 UI\Attuned.lua
+UI\Affixes.lua
 UI\LootDatabase.lua
 UI\ResourceBank.lua
 UI\Leaderboards.lua
