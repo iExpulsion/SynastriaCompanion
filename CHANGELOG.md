@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.15.0
+
+### Affix Manager
+
+- **New Screen:** The game's Item Affix Manager has its own screen under Attunes, and its button on the game's
+  Attuned window opens it again. Drag affixes into order, load one of the game's presets, search by name or stat
+  with each stat's share, then press **Apply** near an innkeeper.
+- **Export and Import:** Share an order or copy it to another spec with the same string the game's window uses.
+
+### Resource Bank
+
+- **Raw Materials First:** Within each type, raw materials come before what's made from them: ores before bars,
+  cloth before bolts and pigments before inks.
+
+### Updating
+
+- **Restart the Game:** This update adds new files, so restart the game after installing it. A /reload alone
+  leaves out the Affix Manager and the new Resource Bank order.
+
 ## 1.14.3
 
 ### Resource Bank
