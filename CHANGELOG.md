@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.15.1
+
+### Resource Bank
+
+- **Bank Tracking Addons:** Addons that refresh the Resource Bank in the background no longer open Companion's
+  window each time. Opening the bank yourself, from the game or another addon's button, still opens Companion.
+
+### For Addon Authors
+
+- **Open and Close:** `SynastriaCompanion.API.Open(screen)` opens Companion's window on a screen by its `/scomp` name,
+  such as `"bank"` or `"lootdb"` (an item ID can follow), and returns `true` if it opened. `API.Close()` closes it.
+  `API.version` is now 2.
+- **Background Bank Refreshes:** Companion takes over the game's Resource Bank window one frame after it opens. If
+  your addon opens it to refresh the data and closes or hides it again in the same frame, Companion stays out of it.
+
 ## 1.15.0
 
 ### Affix Manager
