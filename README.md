@@ -305,10 +305,11 @@ exactly. Sizes other than 100% snap only when they land on whole pixels, so thei
 
 ## For Addon Authors
 
-Companion replaces the game's windows when the player opens them. When your addon calls the game's Resource Bank
-functions (`OpenResourceSummary`, `CloseResourceSummary`, or `RBankFrame:Show()`), they reach the game's own window
-and Companion stays closed, so a background bank refresh doesn't pop Companion open. To open Companion's window
-for the player instead, use its API. Look it up when you need it, since Companion may not be installed:
+Companion replaces the game's windows, including when another addon opens them with the game's functions
+(`OpenResourceSummary()`, `OpenLootDb(itemID)` and the like). The Resource Bank waits one frame first: if your addon
+opens the game's bank window to refresh it and closes or hides it again in the same frame, Companion stays out of
+it. To open Companion's window on purpose, use its API. Look it up when you need it, since Companion may not be
+installed:
 
 ```lua
 local api = SynastriaCompanion and SynastriaCompanion.API

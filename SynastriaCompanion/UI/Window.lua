@@ -68,7 +68,7 @@ end
 -- button passes the game's open function, size = { width, height } of the window for this screen (default 900x600,
 -- shrunk to fit the screen),
 -- hook = { open = global, close = global, frame = global frame name, extra = { [global] = handler },
--- leaveAddons = true to let other addons' calls reach the game's window } }
+-- waitAFrame = true to take over only a game window still open a frame later } }
 function Window.AddScreen(screen)
 	Window.screens[#Window.screens + 1] = screen
 	ordered = nil
@@ -78,8 +78,8 @@ function Window.AddScreen(screen)
 		local replace = { [hook.open] = show }
 		if hook.close then replace[hook.close] = function() Window.Close(screen.key) end end
 		for name, fn in pairs(hook.extra or {}) do replace[name] = fn end
-		SC.Hooks.Register({ key = screen.key, frame = hook.frame, open = hook.open, show = show, replace = replace,
-			leaveAddons = hook.leaveAddons })
+		SC.Hooks.Register({ key = screen.key, frame = hook.frame, open = hook.open, close = hook.close, show = show,
+			replace = replace, waitAFrame = hook.waitAFrame })
 	end
 end
 

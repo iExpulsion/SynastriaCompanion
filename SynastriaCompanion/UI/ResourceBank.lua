@@ -237,5 +237,5 @@ SC.Window.AddScreen({
 	create = create,
 	show = show,
 	-- Bank trackers open and hide the game's window to refresh it in the background.
-	hook = { open = "OpenResourceSummary", close = "CloseResourceSummary", frame = "RBankFrame", leaveAddons = true },
+	hook = { open = "OpenResourceSummary", close = "CloseResourceSummary", frame = "RBankFrame", waitAFrame = true },
 })

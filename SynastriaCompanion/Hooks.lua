@@ -1,4 +1,4 @@
-local ADDON, NS = ...
+local _, NS = ...
 local SC = NS.SC
 
 -- Takes over the game's own windows by replacing their global Open/Close functions. The game can rebuild a window
@@ -8,7 +8,8 @@ local Hooks = { screens = {}, originals = {} }
 SC.Hooks = Hooks
 
 -- screen: { key, frame = global frame name, show(...), replace = { [global function name] = handler(...) },
--- open = the global name in replace that opens it, leaveAddons = true to leave other addons' calls to the game }
+-- open, close = the global names in replace that open and close it, waitAFrame = true to take over only a game
+-- window still open a frame later }
 function Hooks.Register(screen)
 	Hooks.screens[#Hooks.screens + 1] = screen
 end
@@ -17,17 +18,18 @@ function Hooks.Replacing(key)
 	return SC.db ~= nil and SC.db.replace[key] ~= false
 end
 
--- Whether another addon's file is on the call stack. The server opens windows from C, a macro from a [string]
--- chunk. Paths too long for the stack lose their start, so such a caller counts as not an addon.
-function Hooks.FromOtherAddon()
-	for folder in debugstack(2, 20, 0):gmatch("[Aa]dd[Oo]ns\\([^\\]+)\\") do
-		if folder ~= ADDON then return true end
-	end
-	return false
+-- waitAFrame screens let the game's window open and take over on the next frame if it's still open: an addon that
+-- opens it to refresh the data and hides it again at once leaves Companion closed.
+local waiting = {}
+
+local function stockShown(screen)
+	local stock = screen.frame and _G[screen.frame]
+	return stock ~= nil and stock:IsShown() ~= nil
 end
 
-local function takesOver(screen)
-	return Hooks.Replacing(screen.key) and not (screen.leaveAddons and Hooks.FromOtherAddon())
+local function toGame(screen, name)
+	return not Hooks.Replacing(screen.key)
+		or (screen.waitAFrame and (name == screen.open or (name == screen.close and stockShown(screen))))
 end
 
 local function findScreen(key)
@@ -60,10 +62,16 @@ local function install(screen)
 		if current and current ~= installed[name] then
 			Hooks.originals[name] = current
 			local function replacement(...)
-				if takesOver(screen) then
+				if not toGame(screen, name) then
 					return handler(...)
+				elseif Hooks.Replacing(screen.key) and name == screen.open then
+					waiting[screen] = true
+					Hooks.allowStock = true
+					Hooks.originals[name](...)
+					Hooks.allowStock = false
+				else
+					return Hooks.originals[name](...)
 				end
-				return Hooks.originals[name](...)
 			end
 			installed[name] = replacement
 			_G[name] = replacement
@@ -73,11 +81,24 @@ local function install(screen)
 	if stock and frames[screen.key] ~= stock then
 		frames[screen.key] = stock
 		stock:HookScript("OnShow", function(f)
-			if not Hooks.allowStock and takesOver(screen) then
+			if not Hooks.allowStock and Hooks.Replacing(screen.key) and screen.waitAFrame then
+				waiting[screen] = true
+			elseif not Hooks.allowStock and Hooks.Replacing(screen.key) then
 				f:Hide()
 				screen.show()
 			end
 		end)
+	end
+end
+
+-- Runs every frame: a waiting game window still open is the player's, and Companion takes it over.
+function Hooks.TakeOverWaiting()
+	for screen in pairs(waiting) do
+		waiting[screen] = nil
+		if stockShown(screen) and Hooks.Replacing(screen.key) then
+			_G[screen.frame]:Hide()
+			screen.show()
+		end
 	end
 end
 
@@ -89,6 +110,7 @@ end
 local elapsed = 0
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function(_, dt)
+	Hooks.TakeOverWaiting()
 	elapsed = elapsed + dt
 	if elapsed >= 1 then
 		elapsed = 0
