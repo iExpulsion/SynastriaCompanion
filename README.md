@@ -303,6 +303,29 @@ Companion's windows snap to whole screen pixels, so their borders stay crisp. At
 window a little larger or smaller than the rest of your UI; `/scomp pixel` turns it off if you'd rather it matched
 exactly. Sizes other than 100% snap only when they land on whole pixels, so their borders may blur slightly.
 
+## For Addon Authors
+
+Companion replaces the game's windows when the player opens them. When your addon calls the game's Resource Bank
+functions (`OpenResourceSummary`, `CloseResourceSummary`, or `RBankFrame:Show()`), they reach the game's own window
+and Companion stays closed, so a background bank refresh doesn't pop Companion open. To open Companion's window
+for the player instead, use its API. Look it up when you need it, since Companion may not be installed:
+
+```lua
+local api = SynastriaCompanion and SynastriaCompanion.API
+if api and api.Open and api.Open("bank") then
+	-- Companion's window is open on the Resource Bank
+else
+	OpenResourceSummary()
+end
+```
+
+| Call | Does |
+|---|---|
+| `API.Open(screen, ...)` | Opens the window on a screen, by its `/scomp` name (`"bank"`, `"lootdb"`, ...), and returns `true`; the rest goes to the screen as the game's open function would get it (an item ID for `"lootdb"`) |
+| `API.Close()` | Closes the window |
+| `API.IsShown()` | `true` while the window is open |
+| `API.version` | 2; goes up when calls are added |
+
 ## Credits
 
 Thanks to **Lulleh** for finding the cause of the window's drag lag.

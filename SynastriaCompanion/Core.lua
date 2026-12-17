@@ -35,13 +35,29 @@ local DEFAULTS = {
 -- What other addons may use, as SynastriaCompanion.API. Look it up when needed, since Companion may not be
 -- installed or may load later. Fields are only ever added, and version goes up when they are. It stays in this
 -- file: the client reads the .toc only at startup, so a new file would be skipped by a /reload after an update.
-local API = { version = 1 }
+local API = { version = 2 }
 SC.API = API
 
 -- True while Companion's window is open.
 function API.IsShown()
 	local f = SC.Window and SC.Window.Frame()
 	return f ~= nil and f:IsShown() ~= nil
+end
+
+-- Opens Companion's window on a screen, by its /scomp name ("bank", "lootdb"), passing the rest on as the game's
+-- open function gets them (the item ID for "lootdb"). Returns true if it opened. Since version 2.
+function API.Open(screen, ...)
+	local known = false
+	for _, s in ipairs(SC.db and SC.Window.screens or {}) do
+		if s.key == screen then known = true end
+	end
+	if known then SC.Window.Open(screen, ...) end
+	return known
+end
+
+-- Closes Companion's window. Since version 2.
+function API.Close()
+	SC.Window.Close()
 end
 
 function SC:Print(fmt, ...)
