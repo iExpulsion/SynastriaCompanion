@@ -67,7 +67,8 @@ end
 -- for it, needsSpell() = true while its data only comes from casting that spell, gameArgs() = what the Game Window
 -- button passes the game's open function, size = { width, height } of the window for this screen (default 900x600,
 -- shrunk to fit the screen),
--- hook = { open = global, close = global, frame = global frame name, extra = { [global] = handler } } }
+-- hook = { open = global, close = global, frame = global frame name, extra = { [global] = handler },
+-- leaveAddons = true to let other addons' calls reach the game's window } }
 function Window.AddScreen(screen)
 	Window.screens[#Window.screens + 1] = screen
 	ordered = nil
@@ -77,7 +78,8 @@ function Window.AddScreen(screen)
 		local replace = { [hook.open] = show }
 		if hook.close then replace[hook.close] = function() Window.Close(screen.key) end end
 		for name, fn in pairs(hook.extra or {}) do replace[name] = fn end
-		SC.Hooks.Register({ key = screen.key, frame = hook.frame, open = hook.open, show = show, replace = replace })
+		SC.Hooks.Register({ key = screen.key, frame = hook.frame, open = hook.open, show = show, replace = replace,
+			leaveAddons = hook.leaveAddons })
 	end
 end
 

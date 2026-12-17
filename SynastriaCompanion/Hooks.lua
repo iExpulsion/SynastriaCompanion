@@ -1,4 +1,4 @@
-local _, NS = ...
+local ADDON, NS = ...
 local SC = NS.SC
 
 -- Takes over the game's own windows by replacing their global Open/Close functions. The game can rebuild a window
@@ -8,13 +8,26 @@ local Hooks = { screens = {}, originals = {} }
 SC.Hooks = Hooks
 
 -- screen: { key, frame = global frame name, show(...), replace = { [global function name] = handler(...) },
--- open = the global name in replace that opens it }
+-- open = the global name in replace that opens it, leaveAddons = true to leave other addons' calls to the game }
 function Hooks.Register(screen)
 	Hooks.screens[#Hooks.screens + 1] = screen
 end
 
 function Hooks.Replacing(key)
 	return SC.db ~= nil and SC.db.replace[key] ~= false
+end
+
+-- Whether another addon's file is on the call stack. The server opens windows from C, a macro from a [string]
+-- chunk. Paths too long for the stack lose their start, so such a caller counts as not an addon.
+function Hooks.FromOtherAddon()
+	for folder in debugstack(2, 20, 0):gmatch("[Aa]dd[Oo]ns\\([^\\]+)\\") do
+		if folder ~= ADDON then return true end
+	end
+	return false
+end
+
+local function takesOver(screen)
+	return Hooks.Replacing(screen.key) and not (screen.leaveAddons and Hooks.FromOtherAddon())
 end
 
 local function findScreen(key)
@@ -47,7 +60,7 @@ local function install(screen)
 		if current and current ~= installed[name] then
 			Hooks.originals[name] = current
 			local function replacement(...)
-				if Hooks.Replacing(screen.key) then
+				if takesOver(screen) then
 					return handler(...)
 				end
 				return Hooks.originals[name](...)
@@ -60,7 +73,7 @@ local function install(screen)
 	if stock and frames[screen.key] ~= stock then
 		frames[screen.key] = stock
 		stock:HookScript("OnShow", function(f)
-			if Hooks.Replacing(screen.key) and not Hooks.allowStock then
+			if not Hooks.allowStock and takesOver(screen) then
 				f:Hide()
 				screen.show()
 			end
