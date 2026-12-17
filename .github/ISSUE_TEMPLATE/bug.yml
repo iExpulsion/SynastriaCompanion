@@ -1,0 +1,45 @@
+name: Bug Report
+description: "Something Synastria Companion gets wrong: a screen, a count, friends or an error."
+labels: [Bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Synastria Companion Version
+      description: From the AddOns list or the release zip's name.
+    validations:
+      required: true
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Screen
+      options:
+        - Affix Manager
+        - Attunable Items
+        - Attuned Stats
+        - Auto Loot
+        - Friends
+        - Item Database
+        - Leaderboards
+        - Perks
+        - Resource Bank
+        - Transmog
+        - Other or Not Sure
+  - type: textarea
+    id: what
+    attributes:
+      label: What Happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua Error
+      description: The full error text, if there was one.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images here.
