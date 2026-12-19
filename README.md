@@ -333,6 +333,10 @@ end
 
 Thanks to **Lulleh** for finding the cause of the window's drag lag.
 
+## Support
+
+Synastria Companion is free. If it saves you time, you can [sponsor its development](https://github.com/sponsors/iExpulsion).
+
 ## License
 
 Synastria Companion's code is released under the [MIT License](LICENSE). The Cognac art in
