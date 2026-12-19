@@ -1,5 +1,7 @@
 # Synastria Companion
 
+![Synastria Companion: cleaner replacements for Synastria's own windows](docs/images/promo.svg)
+
 Cleaner replacements for Synastria's own windows (WoW 3.3.5a), all in one window that matches
 [Synastria Build Suite](https://github.com/iExpulsion/SynastriaBuildSuite): your perks, transmog, your attuned stats, the
 attunable item search, the item affix manager, the auto loot filter, the resource bank, the item database and the leaderboards, plus your friends' attunes. When the game would open
