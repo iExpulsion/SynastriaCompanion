@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.0
+
+### Perks
+
+- **Max Rank Preview:** A perk's details now show what it does at its top rank, under the current and next ranks,
+  so you can see where a perk ends up before you level it.
+
 ## 1.15.1
 
 ### Resource Bank
