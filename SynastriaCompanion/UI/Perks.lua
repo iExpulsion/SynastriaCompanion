@@ -259,6 +259,8 @@ local function renderDetail()
 		local nextRank = (rank or 0) + 1
 		section(d.nextHead, d.next, ("Rank %d (%s)"):format(nextRank, rank and "Next" or "Once Learned"),
 			perk.levels[nextRank] and Perks.Description(id, nextRank))
+		section(d.maxHead, d.max, ("Rank %d (Max)"):format(maxRank),
+			maxRank > nextRank and Perks.Description(id, maxRank))
 		section(d.synergyHead, d.synergy, "Works With", Perks.Synergy(id))
 
 		local hasAbility = Perks.HasAbility(perk)
@@ -455,7 +457,7 @@ local function createDetail(width, height)
 	d.state = S.Text(child, "small")
 	d.state:SetPoint("LEFT", d.toggle, "RIGHT", GAP, 0)
 
-	for _, key in ipairs({ "current", "next", "synergy", "set", "task", "info" }) do
+	for _, key in ipairs({ "current", "next", "max", "synergy", "set", "task", "info" }) do
 		d[key .. "Head"] = S.Text(child, "normal", C.heading)
 		d[key] = S.Text(child, "small")
 		d[key]:SetJustifyH("LEFT")
