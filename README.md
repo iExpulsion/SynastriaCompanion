@@ -70,7 +70,7 @@ asks for them. Clicks can only ask out of combat.
 
 Your perks by category, as the game lists them, with how many each category allows on the right. Perks in a set are
 grouped under its name, with how many of them count toward its bonuses; hover the name to see the bonuses. Each perk
-shows its rank, and **Active** marks the active ones. Click a category to collapse it, and again to open it.
+shows its rank, or **Max** once it's fully ranked, and **Active** marks the active ones. Click a category to collapse it, and again to open it.
 **All** and **Active** switch between every perk and only the active ones, and the search narrows by name.
 
 **Tasks** lists what your active perks are working toward, grouped by kind of task, with your progress on

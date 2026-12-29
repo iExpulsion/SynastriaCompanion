@@ -162,6 +162,14 @@ local function amount(n)
 	return n == math.floor(n) and tostring(n) or ("%.1f"):format(n)
 end
 
+-- "8/10" and its color: green "Max" at the last of several ranks, yellow at 0 for a perk that isn't learned.
+local function rankText(perk, rank)
+	local maxRank = Perks.MaxRank(perk)
+	local text, color = (rank or 0) .. "/" .. maxRank, rank and C.muted or C.warn
+	if rank and maxRank > 1 and rank >= maxRank then text, color = "Max", C.good end
+	return text, color
+end
+
 local function cell(item, key)
 	local perk, task = item.perk, item.task
 	local rank = perk and Perks.Rank(perk.id)
@@ -175,7 +183,7 @@ local function cell(item, key)
 	elseif key == "rank" and task then
 		text, color = task.progress and amount(task.progress) .. " / " .. amount(task.max) or "", C.muted
 	elseif key == "rank" then
-		text, color = (rank or 0) .. "/" .. Perks.MaxRank(perk), rank and C.muted or C.warn
+		text, color = rankText(perk, rank)
 	elseif key == "on" then
 		text, color = Perks.Active(perk.id) and "Active" or "", C.good
 	end
