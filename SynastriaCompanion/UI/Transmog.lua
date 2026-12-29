@@ -190,9 +190,11 @@ function TransmogUI.BackgroundLayout(w, h)
 	local viewW, viewH = w / scale, h / scale
 	local vx = math.max(0, math.min(BG_W - viewW, MODEL_W / 2 - viewW / 2))
 	local vy = BG_FLOOR - viewH
-	local model = { w = math.min(w, MODEL_W * scale), h = MODEL_H * scale }
+	-- by the height alone: a wide pane crops the picture's top, but would push the character out of its own
+	local modelScale = h / BG_FLOOR
+	local model = { w = math.min(w, MODEL_W * modelScale), h = MODEL_H * modelScale }
 	model.x = (w - model.w) / 2
-	model.y = (FEET - vy) * scale - FEET_AT * model.h
+	model.y = FEET * modelScale - FEET_AT * model.h
 	local out = {}
 	for i, piece in ipairs(BG_PIECES) do
 		local px, py, pw, ph = piece[1], piece[2], piece[3], piece[4]
