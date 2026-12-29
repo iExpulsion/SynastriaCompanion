@@ -13,7 +13,8 @@ local Perks = SC.Perks
 local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 
 local LIST_W, SEGMENT_W = 380, 64
-local ICON_ROW, ICON = 36, 28
+local ICON_ROW, ICON, ICON_GAP = 36, 28, 4
+local SET_INDENT = 12
 local TOGGLE_Y = PAD + ICON_ROW + PAD
 local SECTIONS_Y = TOGGLE_Y + CONTROL_H + PAD
 local OPTION_H = 22
@@ -42,9 +43,8 @@ local function collapsed(key, searching)
 	return not searching and state.collapsed[key] == true
 end
 
-local function headerItem(key, label, counts, searching, color)
-	local mark = collapsed(key, searching) and "+  " or "-  "
-	return { header = S.Hex(C.muted, mark) .. label .. "   " .. counts, key = key, color = color }
+local function headerItem(key, label, counts, color)
+	return { header = label, counts = counts, key = key, color = color }
 end
 
 -- Each category's heading color: a theme hue for the four general ones, the class color for a class category, and
@@ -72,6 +72,39 @@ local function matches(perk, q)
 	return q == "" or (perk.name or ""):lower():find(q, 1, true) ~= nil
 end
 
+-- A category's rows with each set's perks together under the set's own row, sets first in the order their first perk
+-- comes, then the perks in no set.
+local function groupBySet(rows)
+	local groups, loose, index, out = {}, {}, {}, {}
+	for _, row in ipairs(rows) do
+		local set = Perks.SetOf(row.perk.id)
+		if set then
+			if not index[set] then
+				index[set] = { set = set }
+				groups[#groups + 1] = index[set]
+			end
+			row.indent = SET_INDENT
+			table.insert(index[set], row)
+		else
+			loose[#loose + 1] = row
+		end
+	end
+	for _, group in ipairs(groups) do
+		out[#out + 1] = { set = group.set }
+		for _, row in ipairs(group) do out[#out + 1] = row end
+	end
+	for _, row in ipairs(loose) do out[#out + 1] = row end
+	return out
+end
+
+-- "2 / 3" for the set's counted perks, green once a bonus is active.
+local function setCounts(set)
+	local members, count = Perks.SetMembers(set)
+	local active = false
+	for _, b in ipairs(Perks.SetBonuses(set)) do active = active or b.active end
+	return ("%d / %d"):format(count, #members), active and C.good or C.muted
+end
+
 local function categoryItems(q)
 	local items, first = {}, nil
 	local searching = q ~= ""
@@ -83,11 +116,12 @@ local function categoryItems(q)
 		end
 		if #rows > 0 then
 			local key = "cat" .. c.cat
-			items[#items + 1] = headerItem(key, c.label, categoryCounts(c), searching, categoryColor(c.cat))
+			items[#items + 1] = headerItem(key, c.label, categoryCounts(c), categoryColor(c.cat))
+			local grouped = groupBySet(rows)
 			if not collapsed(key, searching) then
-				for _, row in ipairs(rows) do items[#items + 1] = row end
+				for _, row in ipairs(grouped) do items[#items + 1] = row end
 			end
-			first = first or rows[1].perk.id
+			first = first or (grouped[1].perk or grouped[2].perk).id
 		end
 	end
 	return items, first
@@ -106,7 +140,7 @@ local function taskItems(q)
 			local key = "task" .. g.header
 			local counts = S.Hex(C.muted, tostring(#g.perks))
 			if g.party > 0 then counts = counts .. S.Hex(C.accent, ("  +%d From Party"):format(g.party)) end
-			items[#items + 1] = headerItem(key, g.name, counts, searching)
+			items[#items + 1] = headerItem(key, g.name, counts)
 			if not collapsed(key, searching) then
 				for _, row in ipairs(rows) do items[#items + 1] = row end
 			end
@@ -130,9 +164,12 @@ end
 
 local function cell(item, key)
 	local perk, task = item.perk, item.task
-	local rank = Perks.Rank(perk.id)
+	local rank = perk and Perks.Rank(perk.id)
 	local text, color
-	if key == "name" then
+	if item.set then
+		if key == "name" then text, color = item.set.name, C.set
+		elseif key == "on" then text, color = setCounts(item.set) end
+	elseif key == "name" then
 		text, color = perk.name, rank and C.text or C.muted
 		if task and task.short and task.short ~= "" then text = text .. "  " .. S.Hex(C.muted, task.short) end
 	elseif key == "rank" and task then
@@ -159,6 +196,9 @@ local function rowTooltip(tt, item)
 		local _, why = Perks.CanToggle(perk)
 		tt:AddLine(why and "Click for details." or "Click for details. Right-click to " ..
 			(Perks.Active(perk.id) and "deactivate" or "activate") .. " it.", 0.6, 0.6, 0.66, true)
+	elseif item.set then
+		tt:AddLine(item.set.name, 1, 1, 1)
+		for _, b in ipairs(Perks.SetBonuses(item.set)) do tt:AddLine(b.text, 1, 1, 1, true) end
 	elseif item.key then
 		tt:AddLine(collapsed(item.key, (state.search or "") ~= "") and "Click to expand." or "Click to collapse.", 0.8, 0.8, 0.8)
 		if item.key:find("^task") then
@@ -202,6 +242,35 @@ local function newOption(parent, width)
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	return row
+end
+
+local function newAbility(parent)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(ICON, ICON)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	S.Panel(b, { 0, 0, 0, 1 }, C.border)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", 1, -1)
+	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	local hover = S.Solid(b, "HIGHLIGHT", { 1, 1, 1, 0.15 })
+	hover:SetAllPoints(b.icon)
+	b:SetScript("OnClick", function(self, mouse)
+		local clear = mouse == "RightButton"
+		Perks.SetAbility(self.perk, not clear and self.spell or nil)
+		PlaySound(clear and "igMainMenuOptionCheckBoxOff" or "igMainMenuOptionCheckBoxOn")
+		PerksUI.Refresh(true)
+	end)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetHyperlink("spell:" .. self.spell)
+		if bit.band(self.flags or 0, 1) ~= 0 then GameTooltip:AddLine("(This ability deals damage)", 1, 0.2, 0.2) end
+		if bit.band(self.flags or 0, 2) ~= 0 then GameTooltip:AddLine("(This ability heals)", 0.2, 1, 0.2) end
+		GameTooltip:AddLine("Left-click to choose it, right-click to clear the choice.", 0.6, 0.6, 0.66, true)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
 end
 
 local function newAction(parent)
@@ -272,24 +341,46 @@ local function renderDetail()
 			maxRank > nextRank and Perks.Description(id, maxRank))
 		section(d.synergyHead, d.synergy, "Works With", Perks.Synergy(id))
 
+		-- the chosen ability's name over an icon for each choice, or the game's picker when there's no list to show
 		local hasAbility = Perks.HasAbility(perk)
+		local abilities = hasAbility and Perks.Abilities(id) or {}
 		if hasAbility then
 			header(d.abilityHead, "Ability")
 			local spell = Perks.Ability(id)
-			d.ability.spell = spell
-			d.ability.icon:SetTexture(spellIcon(spell))
-			d.ability:ClearAllPoints()
-			d.ability:SetPoint("TOPLEFT", PAD, -y)
-			d.ability:Show()
+			d.abilityName:ClearAllPoints()
+			d.abilityName:SetPoint("TOPLEFT", PAD, -y)
 			d.abilityName:SetText(spell and (GetSpellInfo(spell) or tostring(spell)) or S.Hex(C.muted, "None Chosen"))
-			d.choose.perk = id
-			d.choose:Show()
-			y = y + ICON + PAD
+			d.abilityName:Show()
+			y = y + 18
+			local perRow = math.max(1, math.floor((width + ICON_GAP) / (ICON + ICON_GAP)))
+			for i, a in ipairs(abilities) do
+				local b = pooled(d.abilities, i, function() return newAbility(d.child) end)
+				local chosen = spell == a.spell
+				b.perk, b.spell, b.flags = id, a.spell, a.flags
+				b.icon:SetTexture(spellIcon(a.spell))
+				b.icon:SetDesaturated(spell ~= nil and not chosen)
+				b:SetBackdropBorderColor(unpack(chosen and C.accent or C.border))
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", PAD + ((i - 1) % perRow) * (ICON + ICON_GAP),
+					-(y + math.floor((i - 1) / perRow) * (ICON + ICON_GAP)))
+				b:Show()
+			end
+			if #abilities > 0 then
+				d.choose:Hide()
+				y = y + math.ceil(#abilities / perRow) * (ICON + ICON_GAP) + PAD
+			else
+				d.choose.perk = id
+				d.choose:ClearAllPoints()
+				d.choose:SetPoint("TOPLEFT", PAD, -y)
+				d.choose:Show()
+				y = y + CONTROL_H + PAD
+			end
 		else
 			d.abilityHead:Hide()
-			d.ability:Hide()
+			d.abilityName:Hide()
 			d.choose:Hide()
 		end
+		for i = #abilities + 1, #d.abilities do d.abilities[i]:Hide() end
 
 		local set = Perks.SetOf(id)
 		if set then
@@ -449,29 +540,6 @@ end
 
 -- Construction -----------------------------------------------------------------------------------------------
 
-local function createAbility(d)
-	local b = CreateFrame("Button", nil, d.child)
-	b:SetSize(ICON, ICON)
-	S.Panel(b, { 0, 0, 0, 1 }, C.border)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetPoint("TOPLEFT", 1, -1)
-	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
-	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if self.spell then GameTooltip:SetHyperlink("spell:" .. self.spell) else GameTooltip:SetText("No ability chosen.") end
-		GameTooltip:Show()
-	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	d.ability = b
-	d.abilityName = S.Text(d.child, "small")
-	d.abilityName:SetPoint("LEFT", b, "RIGHT", GAP, 0)
-	d.choose = S.Button(d.child, "Choose Ability", "secondary", 110, function(self)
-		Perks.ChooseAbility(self.perk, function() PerksUI.Refresh(true) end)
-	end, "Pick the ability this perk grants.")
-	d.choose:SetPoint("LEFT", d.abilityName, "RIGHT", GAP, 0)
-end
-
 local function createDetail(width, height)
 	local d = CreateFrame("Frame", nil, panel)
 	d:SetSize(width, height)
@@ -516,9 +584,12 @@ local function createDetail(width, height)
 		d[key]:SetJustifyH("LEFT")
 	end
 	d.abilityHead = S.Text(child, "normal", C.heading)
+	d.abilityName = S.Text(child, "small")
+	d.choose = S.Button(child, "Choose Ability", "secondary", 110, function(self)
+		Perks.ChooseAbility(self.perk, function() PerksUI.Refresh(true) end)
+	end, "Pick the ability this perk grants.")
 	d.optionHead = S.Text(child, "normal", C.heading)
-	d.options, d.actions = {}, {}
-	createAbility(d)
+	d.options, d.actions, d.abilities = {}, {}, {}
 	return d
 end
 
@@ -567,13 +638,16 @@ local function create(parent, width, height)
 	panel.table = SC.Table.New(panel, "SynastriaCompanionPerkTable", LIST_W, listH, {
 		columns = {
 			{ key = "name", label = "Perk", width = 190, stretch = true, sortable = false },
-			{ key = "rank", label = "Rank", width = 84, sortable = false },
-			{ key = "on", label = "Active", width = 52, sortable = false },
+			{ key = "rank", label = "Rank", width = 84, justify = "RIGHT", sortable = false },
+			{ key = "on", label = "Active", width = 64, justify = "RIGHT", sortable = false },
 		},
 		rowH = 20, icons = true, cell = cell,
 		icon = function(item) return item.perk and spellIcon(item.perk.icon) end,
+		indent = function(item) return item.indent end,
 		header = function(item) return item.header end, headerClicks = true, stickyHeaders = true,
 		headerColor = function(item) return item.color end,
+		headerStatus = function(item) return item.counts end,
+		collapsed = function(item) return collapsed(item.key, (state.search or "") ~= "") end,
 		isSelected = function(item) return item.perk ~= nil and item.perk.id == selected end,
 		tooltip = rowTooltip,
 		onClick = function(item, button)

@@ -21,6 +21,9 @@ S.SetTheme(YELLOW)
 -- the game's forge colors (Titanforged, Warforged, Lightforged), so forge levels read as they do in its tooltips
 S.colors.forge = { { 0.71, 0.76, 1, 1 }, { 0.94, 0.49, 0.42, 1 }, { 0.94, 0.94, 0.69, 1 } }
 
+-- the Perk Manager's set name green
+S.colors.set = { 0.13, 1, 0.13, 1 }
+
 -- The saved skin, window size and pixel snapping (S.Settings) go on before anything is built; frames take their
 -- look when they're made.
 SC:OnLoad(function()

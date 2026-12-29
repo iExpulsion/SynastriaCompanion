@@ -68,7 +68,8 @@ asks for them. Clicks can only ask out of combat.
 
 ### Perks
 
-Your perks by category, as the game lists them, with how many each category allows next to its name. Each perk
+Your perks by category, as the game lists them, with how many each category allows on the right. Perks in a set are
+grouped under its name, with how many of them count toward its bonuses; hover the name to see the bonuses. Each perk
 shows its rank, and **Active** marks the active ones. Click a category to collapse it, and again to open it.
 **All** and **Active** switch between every perk and only the active ones, and the search narrows by name.
 
@@ -77,7 +78,8 @@ each. The group heading shows how many party members are on the same kind of tas
 
 Click a perk for its details: the effect at your rank and the next one, how it works with other perks, its set and
 which set bonuses are active, the ability it grants, its options, and **How to Unlock** or **How to Upgrade** with
-your progress. Options and abilities change anywhere.
+your progress. For a perk that grants an ability, click an icon to choose one, or right-click to clear the choice.
+Options and abilities change anywhere.
 
 Perks are activated and deactivated at an innkeeper, as in the game: talk to one and pick **Manage Perks**, and
 the **Activate** button (or a right-click on the perk) works until you close the window. The View Perks spell opens the

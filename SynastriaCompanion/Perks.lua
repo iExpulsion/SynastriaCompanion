@@ -269,6 +269,35 @@ function Perks.Ability(id)
 	return spell and spell ~= 0 and spell or nil
 end
 
+local ABILITY_PERK_FIRST, ABILITY_PERK_LAST = 1561, 1568
+
+-- The abilities this character can choose for the perk, as { spell, flags }; flags 1 = deals damage, 2 = heals.
+-- Empty when the ability list is missing (after an update and only a /reload) or doesn't cover the perk.
+function Perks.Abilities(id)
+	local list = {}
+	if id >= ABILITY_PERK_FIRST and id <= ABILITY_PERK_LAST then
+		local perkMask, classes = bit.lshift(1, id - ABILITY_PERK_FIRST), classMask()
+		for _, a in ipairs(NS.AbilityData or {}) do
+			if (a[2] == 0 or bit.band(classes, bit.lshift(1, a[2] - 1)) ~= 0) and bit.band(a[3], perkMask) ~= 0 then
+				list[#list + 1] = { spell = a[1], flags = a[4] }
+			end
+		end
+	end
+	return list
+end
+
+-- Chooses an ability for the perk, or clears the choice with nil. Works anywhere, like the game's picker.
+function Perks.SetAbility(id, spell)
+	if ChangeDruidSpec then ChangeDruidSpec(id, spell or 0) end
+end
+
+-- Synastria Build Suite ships the same ability list, so with both on only its copy stays in memory.
+SC:On("PLAYER_LOGIN", function()
+	local addon = _G.SynastriaBuildSuite
+	local api = addon and addon.API
+	if api and api.AbilityList then NS.AbilityData = api.AbilityList() or NS.AbilityData end
+end)
+
 -- Opens the game's ability picker; onPick runs once a choice is made.
 function Perks.ChooseAbility(id, onPick)
 	if OpenDruidSpec then OpenDruidSpec(id, function() if onPick then onPick() end end) end
