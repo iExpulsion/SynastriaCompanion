@@ -10,8 +10,8 @@ SC.Window = Window
 local S = SC.Style
 local C = S.colors
 
--- the usual size, and the narrowest for a screen that doesn't set a minWidth
-local USUAL_W, W, H = 1080, 900, 600
+-- the usual size, and the narrowest
+local USUAL_W, W, H = 1080, 560, 600
 -- windows narrower than these start with the sidebar's icons alone, and put the title bar's settings behind a button
 local NAMES_W, SETTINGS_W = 1080, 760
 local TITLE_H, SIDEBAR_W, NAV_H, SECTION_H = 36, 170, 30, 20
@@ -23,6 +23,38 @@ Window.CONTENT_W, Window.CONTENT_H = W - SIDEBAR_W, H - TITLE_H
 -- window 1080 wide with the sidebar's names, and 760 wide with its icons.
 function Window.WidthClass(width)
 	return width >= 910 and "large" or width >= 714 and "medium" or "small"
+end
+
+-- Shows a table's columns for a layout: `less` are the ones medium and small leave out, `least` the ones only small does.
+function Window.FitColumns(tbl, class, less, least)
+	for _, key in ipairs(less) do tbl:SetColumnShown(key, class == "large") end
+	for _, key in ipairs(least) do tbl:SetColumnShown(key, class ~= "small") end
+end
+
+-- The switch above a screen of several panes that a small window shows one at a time. panes = { { key, label,
+-- tooltip } }, onPick(key). Returns the row to place, with its .buttons by key; row.Paint(key) marks the pane that
+-- shows, or hides the switch without one.
+function Window.PaneSwitch(panel, buttonW, panes, onPick)
+	local row = CreateFrame("Frame", nil, panel)
+	row:SetHeight(S.CONTROL_H)
+	row.buttons = {}
+	local prev
+	for _, pane in ipairs(panes) do
+		local b = S.Button(panel, pane.label, "secondary", buttonW, function()
+			S.Dismiss()
+			onPick(pane.key)
+		end, pane.tooltip)
+		if prev then b:SetPoint("LEFT", prev, "RIGHT", -1, 0) else b:SetPoint("LEFT", row, "LEFT", 0, 0) end
+		row.buttons[pane.key] = b
+		prev = b
+	end
+	function row.Paint(current)
+		for key, b in pairs(row.buttons) do
+			b:SetKind(key == current and "selected" or "secondary")
+			if current then b:Show() else b:Hide() end
+		end
+	end
+	return row
 end
 
 local frame
@@ -77,12 +109,11 @@ end
 -- marks it in the sidebar (Synastria's View spell for it), icon = a texture instead, spell = the game's View spell
 -- for it, needsSpell() = true while its data only comes from casting that spell, gameArgs() = what the Game Window
 -- button passes the game's open function, size = { width, height } of the window for this screen until the player drags
--- it to another (default 1080x600, shrunk to fit the screen), minWidth = the narrowest window it can lay itself out in
--- (default 900),
+-- it to another (default 1080x600, shrunk to fit the screen),
 -- hook = { open = global, close = global, frame = global frame name, extra = { [global] = handler },
 -- waitAFrame = true to take over only a game window still open a frame later } }
--- The panel has to follow the window's size: through panel.flex, an S.Flex that fills it, or panel.fit(width, height),
--- called when its size changes (every frame of a drag). It's never smaller than Window.CONTENT_W x CONTENT_H.
+-- The panel has to follow the window's size in panel.fit(width, height), called when it changes (every frame of a drag),
+-- with a layout for each Window.WidthClass. It's never smaller than Window.CONTENT_W x CONTENT_H.
 function Window.AddScreen(screen)
 	Window.screens[#Window.screens + 1] = screen
 	ordered = nil
@@ -126,7 +157,7 @@ local function sizeKey(screen)
 end
 
 -- How big the window is on a screen: as the player dragged it, else the screen's own size or the usual one; never
--- bigger than the room, though never narrower than the screen's minWidth.
+-- bigger than the room, though never smaller than the least it can be.
 local function sizeFor(screen, f)
 	local w, h = USUAL_W, H
 	local dragged = SC.db.windowSizes[sizeKey(screen)]
@@ -136,7 +167,7 @@ local function sizeFor(screen, f)
 		w, h = screen.size[1], screen.size[2]
 	end
 	local roomW, roomH = roomFor(f)
-	return math.floor(math.max(screen.minWidth or W, math.min(w, roomW))), math.floor(math.max(H, math.min(h, roomH)))
+	return math.floor(math.max(W, math.min(w, roomW))), math.floor(math.max(H, math.min(h, roomH)))
 end
 
 -- The default spot is the style kit's, top middle of the screen, shared with Build Suite and Rotation Assist.
@@ -312,7 +343,7 @@ local function fitPanel(panel, width, height)
 	width, height = math.floor(width + 0.5), math.floor(height + 0.5)
 	if width > 0 and height > 0 and (width ~= panel.fitW or height ~= panel.fitH) then
 		panel.fitW, panel.fitH = width, height
-		if panel.flex then panel.flex:SetSize(width, height) elseif panel.fit then panel.fit(width, height) end
+		if panel.fit then panel.fit(width, height) end
 	end
 end
 
@@ -327,7 +358,7 @@ local function createSizer(f, edge)
 	f.sizer = S.Sizer(f, {
 		limits = function()
 			local roomW, roomH = roomFor(f)
-			return (find(current).minWidth or W) + 2 * edge, H + 2 * edge, roomW + 2 * edge, roomH + 2 * edge
+			return W + 2 * edge, H + 2 * edge, roomW + 2 * edge, roomH + 2 * edge
 		end,
 		onStart = function() SC.SecureCast.SetSuspended(true) end,
 		onStop = function(width, height)

@@ -15,6 +15,8 @@ local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 local panel
 local server, draft
 local sel
+-- what a small window shows of the rules: the list or the selected one
+local pane = "rules"
 local LIST_W, ROW_H = 210, CONTROL_H + 4
 local ARM_FOR = 4
 
@@ -74,7 +76,7 @@ local function selectRule(rule)
 	for i, r in ipairs(draft.rules) do
 		if r == rule then sel = i end
 	end
-	panel.showOptions = false
+	panel.showOptions, pane = false, "rule"
 	render()
 end
 
@@ -178,12 +180,18 @@ local function newConditionRow(parent, index)
 	end)
 	row.op:SetPoint("LEFT", row.typeButton, "RIGHT", 4, 0)
 
-	-- the value takes the width the buttons at the end leave
+	-- the value takes the width the others leave, and at least as much as the type
 	local valueX, valueW = HANDLE_W + 176 + 4 + 76 + 4, 162
 	function row.fit(width)
+		local opW = width < 420 and 60 or 76
+		local room = width - HANDLE_W - 4 - opW - 4 - 2 * 24 - 2 - 6
+		local typeW = math.min(176, math.floor(room / 2))
 		row.frame:SetWidth(width)
+		row.typeButton:SetWidth(typeW)
+		row.op:SetWidth(opW)
 		for _, control in ipairs({ row.choice, row.number, row.valueButton }) do
-			control:SetWidth(math.max(valueW, width - valueX - 2 * 24 - 2 - 6))
+			control:SetPoint("LEFT", HANDLE_W + typeW + 4 + opW + 4, 0)
+			control:SetWidth(room - typeW)
 		end
 	end
 	row.choice = S.Dropdown(row.frame, valueW, function(value)
@@ -315,9 +323,16 @@ function render()
 	panel.importRule:SetEnabled(available and #draft.rules < LF.MAX_RULES)
 	panel.delete:SetEnabled(rule ~= nil)
 
+	-- a small window has the list, the rule or the options, the rest the list beside one of the others
+	local small = panel.class == "small"
+	local list = not small or (pane == "rules" and not panel.showOptions)
+	local editing = not panel.showOptions and (not small or pane == "rule")
+	panel.panes.Paint(small and (panel.showOptions and "options" or pane) or nil)
+	for _, f in ipairs({ panel.rules.frame, panel.newRule, panel.importRule, panel.delete }) do setShown(f, list) end
+	setShown(panel.optionsButton, not small)
 	setShown(panel.options, panel.showOptions and available)
-	setShown(panel.editor, not panel.showOptions and rule ~= nil)
-	setShown(panel.empty, not panel.showOptions and rule == nil)
+	setShown(panel.editor, editing and rule ~= nil)
+	setShown(panel.empty, editing and rule == nil)
 	panel.empty:SetText(available and "Pick a rule, or make a new one." or "The loot filter isn't enabled by the server.")
 	if rule and not panel.showOptions then
 		if not panel.name.focused then panel.name:SetText(rule.name) end
@@ -353,7 +368,7 @@ local function apply()
 	S.Dismiss()
 	local err = LF.Write(draft)
 	if err then
-		sel = err.rule
+		sel, pane = err.rule, "rule"
 		message(("Rule %d, Condition %d: %s"):format(err.rule, err.cond, err.message), C.bad)
 	else
 		load()
@@ -365,15 +380,16 @@ end
 local function armButton(button, label, armedLabel, run)
 	if button.armedAt and GetTime() - button.armedAt < ARM_FOR then
 		button.armedAt = nil
-		button:SetLabel(label)
+		button:SetText(label)
 		run()
 	else
 		button.armedAt = GetTime()
-		button:SetLabel(armedLabel)
+		button:SetText(armedLabel)
 	end
 end
 
 local function exportChoice(choice)
+	S.CloseMenus()
 	if dirty() then
 		message("Apply or Discard Your Changes First; Exports Use the Saved Filter", C.warn)
 	elseif choice == "filter" then
@@ -434,6 +450,7 @@ end
 
 -- A loaded template is a draft change like any other: Apply saves it, Discard takes it back.
 local function afterLoad(kind, t)
+	pane = kind == "filters" and "rules" or "rule"
 	if kind == "filters" then
 		sel = #draft.rules > 0 and 1 or nil
 		message("Loaded " .. t.name .. ": Apply to Save, Discard to Undo", C.good)
@@ -482,6 +499,7 @@ function templateOptions()
 end
 
 local function pickTemplate(value)
+	S.CloseMenus()
 	local LT = SC.LootTemplates
 	local filter = type(value) == "table" and value.filter and LT.Get("filters", value.filter)
 	local rule = type(value) == "table" and value.rule and LT.Get("rules", value.rule)
@@ -512,10 +530,21 @@ end
 local function create(parent, width, height)
 	panel = CreateFrame("Frame", nil, parent)
 	local footerY = PAD
-	local listH = height - 2 * PAD - CONTROL_H - GAP - CONTROL_H - GAP
+	local barH = CONTROL_H + GAP
+
+	panel.panes = SC.Window.PaneSwitch(panel, 64, {
+		{ key = "rules", label = "Rules", tooltip = "Your rules, in order." },
+		{ key = "rule", label = "Edit", tooltip = "The selected rule's match, action and conditions." },
+		{ key = "options", label = "Options", tooltip = "Turn auto looting and its parts on or off." },
+	}, function(key)
+		panel.showOptions = key == "options"
+		if key ~= "options" then pane = key end
+		render()
+	end)
+	panel.panes:SetPoint("TOPLEFT", PAD, -PAD)
 
 	-- rule list and its buttons
-	panel.rules = SC.Table.New(panel, "SynastriaCompanionLFRules", LIST_W, listH, {
+	panel.rules = SC.Table.New(panel, "SynastriaCompanionLFRules", LIST_W, height - 2 * PAD - 2 * barH, {
 		columns = { { key = "name", label = "Rule", width = 138, sortable = false },
 			{ key = "action", label = "Action", width = 70, sortable = false } },
 		rowH = 20, cell = ruleCell, onClick = selectRule, onMove = moveRule,
@@ -532,13 +561,12 @@ local function create(parent, width, height)
 		end,
 	})
 	panel.rules.isSelected = function(rule) return draft and not panel.showOptions and rule == draft.rules[sel] end
-	panel.rules.frame:SetPoint("TOPLEFT", PAD, -PAD)
 
 	local footW = (LIST_W - 2 * 2) / 3
 	panel.newRule = S.Button(panel, "New", "secondary", footW, function()
 		draft.rules[#draft.rules + 1] = LF.NewRule()
 		sel = #draft.rules
-		panel.showOptions = false
+		panel.showOptions, pane = false, "rule"
 		changed()
 	end, "Add a rule at the bottom.")
 	panel.newRule:SetPoint("TOPLEFT", panel.rules.frame, "BOTTOMLEFT", 0, -GAP)
@@ -556,10 +584,7 @@ local function create(parent, width, height)
 	end
 
 	-- the rule editor
-	local x = PAD + LIST_W + GAP
-	local editorW = width - x - PAD
 	local editor = CreateFrame("Frame", nil, panel)
-	editor:SetPoint("TOPLEFT", x, -PAD)
 	editor:SetPoint("BOTTOMRIGHT", -PAD, PAD + CONTROL_H + GAP)
 	panel.editor = editor
 
@@ -591,7 +616,6 @@ local function create(parent, width, height)
 	onLabel:SetText("Rule On")
 	panel.exportRule = S.Button(editor, "Export", "secondary", 70, function() exportChoice("rule") end,
 		"Copy this rule as text to share it.")
-	panel.exportRule:SetPoint("TOPRIGHT")
 
 	local matchLabel = label(editor, "Match")
 	matchLabel:SetPoint("TOPLEFT", panel.name, "BOTTOMLEFT", 0, -GAP - 6)
@@ -615,12 +639,7 @@ local function create(parent, width, height)
 	for i = 1, LF.MAX_CONDITIONS do
 		local row = newConditionRow(editor, i)
 		row.frame:SetPoint("TOPLEFT", panel.condTop, "BOTTOMLEFT", 0, -GAP - (i - 1) * ROW_H)
-		row.fit(editorW)
 		conditionRows[i] = row
-	end
-	function panel.fit(w, h)
-		panel.rules:SetSize(LIST_W, h - 2 * PAD - 2 * (CONTROL_H + GAP))
-		for _, row in ipairs(conditionRows) do row.fit(w - x - PAD) end
 	end
 	panel.conditionRows = conditionRows
 	local frames = {}
@@ -706,14 +725,11 @@ local function create(parent, width, height)
 	end, "Turn auto looting and its parts on or off.")
 	optionsButton:SetPoint("BOTTOMLEFT", PAD, footerY)
 	panel.optionsButton = optionsButton
-	-- templates and sharing in one menu, opening upward from the footer and wide enough for its Save lines
+	-- templates and sharing in one menu, wide enough for its Save lines
 	panel.templates = S.Dropdown(panel, 100, pickTemplate)
-	panel.templates:SetPoint("LEFT", optionsButton, "RIGHT", 4, 0)
 	panel.templates:SetText("Templates")
 	panel.templates.tooltipText = "Save the filter or a rule as a template, load one, or import and export the filter."
 	panel.templates.menu:SetWidth(240)
-	panel.templates.menu:ClearAllPoints()
-	panel.templates.menu:SetPoint("BOTTOMLEFT", panel.templates, "TOPLEFT", 0, 2)
 	panel.reset = S.Button(panel, "Reset to Default", "danger", 120, function(self)
 		armButton(self, "Reset to Default", "Click to Confirm", function()
 			LF.ResetToDefault()
@@ -722,7 +738,8 @@ local function create(parent, width, height)
 		end)
 		render()
 	end, "Replace every rule and option with the server's default filter. Asks you to click again.")
-	panel.reset:SetPoint("LEFT", panel.templates, "RIGHT", 4, 0)
+	panel.more = S.Popover(panel, "More", 70, { tooltip = "Templates, sharing and the default filter." })
+	panel.more:SetPoint("TOPRIGHT", -PAD, -PAD)
 
 	panel.apply = S.Button(panel, "Apply", "primary", 80, apply, "Save your changes to the loot filter.")
 	panel.apply:SetPoint("BOTTOMRIGHT", -PAD, footerY)
@@ -738,7 +755,59 @@ local function create(parent, width, height)
 	panel.status = S.Text(panel, "small")
 	panel.status:SetJustifyH("RIGHT")
 	panel.status:SetPoint("RIGHT", panel.discard, "LEFT", -GAP, 0)
-	panel.status:SetPoint("LEFT", panel.reset, "RIGHT", GAP, 0)
+
+	-- Templates, Reset and the rule's Export: in the footer and the editor, or behind More in a small window.
+	local function placeExtras(small)
+		local menu = panel.templates.menu
+		panel.more:Give(panel)
+		menu:ClearAllPoints()
+		if small then
+			panel.more:Take({ { panel.templates }, { panel.exportRule }, { panel.reset } })
+			panel.more:Show()
+			menu:SetPoint("TOPRIGHT", panel.templates, "BOTTOMRIGHT", 0, -2)
+			panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
+		else
+			panel.more:Hide()
+			panel.exportRule:SetParent(editor)
+			-- it opens upward from the footer
+			menu:SetPoint("BOTTOMLEFT", panel.templates, "TOPLEFT", 0, 2)
+			panel.templates:ClearAllPoints()
+			panel.templates:SetPoint("LEFT", optionsButton, "RIGHT", 4, 0)
+			panel.templates:SetWidth(100)
+			panel.reset:ClearAllPoints()
+			panel.reset:SetPoint("LEFT", panel.templates, "RIGHT", 4, 0)
+			panel.reset:SetWidth(120)
+			panel.exportRule:ClearAllPoints()
+			panel.exportRule:SetPoint("TOPRIGHT", editor, "TOPRIGHT", 0, 0)
+			panel.exportRule:SetWidth(70)
+			panel.status:SetPoint("LEFT", panel.reset, "RIGHT", GAP, 0)
+		end
+	end
+
+	-- Large and medium: the list beside the rule or the options. Small: the switch and More, then one of the three.
+	function panel.fit(w, h)
+		local class, inner = SC.Window.WidthClass(w), w - 2 * PAD
+		local small, last = class == "small", panel.class
+		panel.class = class
+		if class ~= last then placeExtras(small) end
+		local top, listW = PAD + (small and barH or 0), small and inner or LIST_W
+		local editorX = small and PAD or PAD + LIST_W + GAP
+		local editorW = w - editorX - PAD
+		panel.rules.frame:SetPoint("TOPLEFT", PAD, -top)
+		panel.rules:SetSize(listW, h - top - PAD - 2 * barH)
+		local buttonW = (listW - 2 * 2) / 3
+		for _, b in ipairs({ panel.newRule, panel.importRule, panel.delete }) do b:SetWidth(buttonW) end
+		editor:SetPoint("TOPLEFT", editorX, -top)
+		local exportW = small and 0 or 70 + GAP
+		panel.name:SetWidth(math.min(300, editorW - exportW - PAD - S.CHECK_H - 6 - S.TextWidth("Rule On")))
+		local room = editorW - S.TextWidth("Match") - S.TextWidth("Then") - 2 * GAP - PAD
+		local matchW = math.min(170, math.floor(room * 0.47))
+		panel.match:SetWidth(matchW)
+		panel.action:SetWidth(math.min(190, room - matchW))
+		for _, row in ipairs(conditionRows) do row.fit(editorW) end
+		if last and class ~= last then render() end
+	end
+	panel.fit(width, height)
 
 	panel:SetScript("OnUpdate", function()
 		local now = GetTime()
@@ -748,7 +817,7 @@ local function create(parent, width, height)
 		end
 		if panel.reset.armedAt and now - panel.reset.armedAt >= ARM_FOR then
 			panel.reset.armedAt = nil
-			panel.reset:SetLabel("Reset to Default")
+			panel.reset:SetText("Reset to Default")
 		end
 		if panel.reloadAt and now >= panel.reloadAt then
 			panel.reloadAt = nil

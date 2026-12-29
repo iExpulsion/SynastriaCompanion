@@ -16,7 +16,6 @@ local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 local panel, drawer, tbl
 local filter
 local QUERY_DELAY = 0.15
-local ROWS = 3
 local ROW_GAP = 6
 local DRAWER_W = 240
 local DRAWER_HEAD_H = 36
@@ -159,10 +158,17 @@ function requery(delay, keepScroll)
 	panel.keepScroll = keepScroll
 end
 
--- A column that's hidden can't stay the sort; the sort falls back to item level.
-local function syncColumn(key, shown)
-	tbl:SetColumnShown(key, shown)
-	if not shown and filter.sort == key then
+-- The columns each layout has no room for.
+local HIDDEN = {
+	large = {},
+	medium = { sources = true },
+	small = { sources = true, slot = true, req = true, affixes = true, forge = true },
+}
+
+-- A column the filters hide can't stay the sort; the sort falls back to item level. One that's only out of room can.
+local function syncColumn(key, wanted)
+	tbl:SetColumnShown(key, wanted and not HIDDEN[panel.layout][key])
+	if not wanted and filter.sort == key then
 		filter.sort, filter.desc = "ilvl", true
 		tbl:SetSort(filter.sort, filter.desc)
 	end
@@ -179,10 +185,31 @@ local function syncDrawer()
 	panel.advanced:SetText((open and n > 0) and ("Advanced (" .. n .. ")") or "Advanced")
 end
 
-local function syncControls()
+local function syncColumns()
 	-- the Forge column only means something in modes that list attuned items
 	syncColumn("forge", Attune.ShowsAttuned(filter.mode))
 	syncColumn("affixes", filter.advanced and true or false)
+	for _, key in ipairs({ "slot", "req", "sources" }) do syncColumn(key, true) end
+end
+
+-- The filters behind the Filters button in each layout, by their saved names, for the count it shows of those in use.
+local GATHERED = {
+	large = {},
+	medium = { "mythic", "affix", "sources", "minReq", "maxReq", "minLvl", "maxLvl" },
+	small = { "class", "rarity", "slot", "mythic", "affix", "sources", "zone", "minReq", "maxReq", "minLvl", "maxLvl" },
+}
+local function syncGathered()
+	local n = 0
+	for _, key in ipairs(GATHERED[panel.layout]) do if filter[key] then n = n + 1 end end
+	if panel.layout == "small" then
+		n = n + ((filter.mode or 0) ~= 0 and 1 or 0) + (filter.advanced and Attune.AdvancedCount(filter) or 0)
+	end
+	panel.filters:SetKind(n > 0 and "selected" or "secondary")
+	panel.filters:SetText(n > 0 and ("Filters (%d)"):format(n) or "Filters")
+end
+
+local function syncControls()
+	syncColumns()
 	Attune.SetAffixSortForge(filter.affixForge or 0)
 	panel.name:SetText(filter.name or "")
 	panel.mode:SetText(textOf(Attune.MODES, filter.mode or 0, "Attunable (Char)"))
@@ -221,6 +248,7 @@ local function syncControls()
 		t.button:SetText(isDefault and S.Hex(C.heading, t.text) or t.text)
 	end
 	syncDrawer()
+	syncGathered()
 end
 
 local function set(key, value)
@@ -246,6 +274,7 @@ local function numberBox(name, key, width, placeholder)
 		if user then
 			local n = tonumber(self:GetText())
 			filter[key] = (n and n > 0) and n or nil
+			syncGathered()
 			requery(QUERY_DELAY)
 		end
 	end)
@@ -459,36 +488,70 @@ local function createDrawer(window)
 end
 
 local LABEL_W, DASH_W, RESET_W = 28, 12, 56
+local FILTERS_W, MENU_W = 96, 240
+-- the rows of filters over the table in each layout
+local ROWS = { large = 3, medium = 2, small = 1 }
 
 local function rowY(n) return -PAD - (n - 1) * (CONTROL_H + ROW_GAP) end
 
 -- Puts the filters on four equal columns across the width. The first, the primary one, takes what rounding the others
 -- down leaves over, so the filters end where the table does. The search has two columns unless the class dropdown,
--- for characters with two classes, needs one.
+-- for characters with two classes, needs one. In medium the less used ones are behind the Filters button; in small
+-- everything but the search is.
 local function fitFilters(width)
+	local layout = panel.layout
 	local inner = width - 2 * PAD
 	local colW = math.floor((inner - 3 * GAP) / 4)
 	local firstW = inner - 3 * (colW + GAP)
 	local function place(control, col, row)
+		control:ClearAllPoints()
 		control:SetPoint("TOPLEFT", col == 1 and PAD or PAD + firstW + GAP + (col - 2) * (colW + GAP), rowY(row))
 		control:SetWidth(col == 1 and firstW or colW)
 	end
-	panel.name:SetWidth(panel.multi and firstW or firstW + GAP + colW)
-	panel.mode:SetWidth(colW)
-	panel.class:SetWidth(colW)
-	panel.advanced:SetWidth(colW - RESET_W - 4)
-	place(panel.rarity, 1, 2)
-	place(panel.slot, 2, 2)
-	place(panel.mythic, 3, 2)
-	place(panel.affix, 4, 2)
-	place(panel.sources, 1, 3)
-	place(panel.req, 2, 3)
-	place(panel.ilvl, 3, 3)
-	place(panel.zone, 4, 3)
-	local boxW = math.floor((colW - LABEL_W - DASH_W) / 2)
+	setShown(panel.filters, layout ~= "large")
+	if layout == "small" then
+		panel.name:SetWidth(inner - FILTERS_W - RESET_W - 2 * GAP)
+		panel.filters:ClearAllPoints()
+		panel.filters:SetPoint("LEFT", panel.name, "RIGHT", GAP, 0)
+		panel.filters:SetWidth(FILTERS_W)
+	else
+		panel.name:SetWidth(panel.multi and firstW or firstW + GAP + colW)
+		place(panel.mode, panel.multi and 2 or 3, 1)
+		place(panel.class, 3, 1)
+		panel.advanced:ClearAllPoints()
+		panel.advanced:SetPoint("RIGHT", panel.reset, "LEFT", -4, 0)
+		panel.advanced:SetWidth(colW - RESET_W - 4)
+		place(panel.rarity, 1, 2)
+		place(panel.slot, 2, 2)
+		if layout == "medium" then
+			place(panel.zone, 3, 2)
+			place(panel.filters, 4, 2)
+		else
+			place(panel.mythic, 3, 2)
+			place(panel.affix, 4, 2)
+			place(panel.sources, 1, 3)
+			place(panel.req, 2, 3)
+			place(panel.ilvl, 3, 3)
+			place(panel.zone, 4, 3)
+		end
+	end
+	local rangeW = layout == "large" and colW or MENU_W - 2 * (S.metrics.menuInset + S.GAP)
+	local boxW = math.floor((rangeW - LABEL_W - DASH_W) / 2)
 	for _, range in ipairs({ panel.req, panel.ilvl }) do
 		range.min:SetWidth(boxW)
-		range.max:SetWidth(colW - LABEL_W - DASH_W - boxW)
+		range.max:SetWidth(rangeW - LABEL_W - DASH_W - boxW)
+	end
+end
+
+-- Moves the filters a layout has no room for behind the Filters button.
+local function gatherFilters()
+	local p = panel
+	p.filters:Give(p)
+	if p.layout == "medium" then
+		p.filters:Take({ { p.mythic }, { p.affix }, { p.sources }, { p.req }, { p.ilvl } })
+	elseif p.layout == "small" then
+		p.filters:Take({ { p.mode }, { p.class }, { p.rarity }, { p.slot }, { p.zone }, { p.mythic }, { p.affix },
+			{ p.sources }, { p.req }, { p.ilvl }, { p.advanced } })
 	end
 end
 
@@ -513,10 +576,8 @@ local function create(parent, width, height)
 
 	panel.mode = S.Dropdown(panel, 100, function(v) set("mode", v) end)
 	panel.mode:SetOptions(modeMenu())
-	panel.mode:SetPoint("LEFT", panel.name, "RIGHT", GAP, 0)
 
 	panel.class = S.Dropdown(panel, 100, function(v) set("class", v or nil) end)
-	panel.class:SetPoint("LEFT", panel.mode, "RIGHT", GAP, 0)
 
 	local reset = S.Button(panel, "Reset", "ghost", RESET_W, function()
 		for k in pairs(filter) do
@@ -526,13 +587,14 @@ local function create(parent, width, height)
 		requery()
 	end, "Clear every filter and the search, advanced ones too.")
 	reset:SetPoint("TOPRIGHT", -PAD, rowY(1))
+	panel.reset = reset
+	panel.filters = S.Popover(panel, "Filters", FILTERS_W, { menuWidth = MENU_W, tooltip = "The rest of the filters." })
 	panel.advanced = S.Button(panel, "Advanced", "secondary", 90, function()
 		S.CloseMenus()
 		filter.advanced = not filter.advanced or nil
 		syncControls()
 		requery(0, true)
 	end, "Extra filters: affixes, forge levels, bind, source and expansion. They apply only while this is on.")
-	panel.advanced:SetPoint("RIGHT", reset, "LEFT", -4, 0)
 
 	-- row 2: the game's dropdown filters
 	panel.rarity = S.Dropdown(panel, 100, function(v) set("rarity", v or nil) end)
@@ -564,12 +626,10 @@ local function create(parent, width, height)
 	panel.ilvl = range("iLvl", "minLvl", "maxLvl", "SynastriaCompanionAttuneMinLvl", "SynastriaCompanionAttuneMaxLvl")
 	panel.zone = S.AddArrow(S.Button(panel, "Any Zone", "secondary", 100, openZonePicker,
 		"Only items that come from one zone, or the one you're in."))
-	fitFilters(width)
 
 	-- results
-	local top = rowY(ROWS) - CONTROL_H - GAP
 	local footerH = PAD + 14 + PAD
-	tbl = SC.Table.New(panel, "SynastriaCompanionAttuneTable", width - 2 * PAD, height + top - footerH, {
+	tbl = SC.Table.New(panel, "SynastriaCompanionAttuneTable", width - 2 * PAD, height + rowY(3) - CONTROL_H - GAP - footerH, {
 		columns = COLUMNS, rowH = 20, icons = true, cell = cell,
 		icon = function(item) return item.icon end,
 		tooltip = function(tt, item)
@@ -583,19 +643,30 @@ local function create(parent, width, height)
 			tbl:SetItems(panel.result and panel.result.items or {}, "No Items Match These Filters")
 		end,
 	})
-	tbl.frame:SetPoint("TOPLEFT", PAD, top)
 	panel.table = tbl
 	tbl:SetSort(filter.sort, filter.desc)
-	function panel.fit(w, h)
-		fitFilters(w)
-		tbl:SetSize(w - 2 * PAD, h + top - footerH)
-	end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("BOTTOMLEFT", PAD, PAD)
-	local hint = S.Text(panel, "small", C.muted)
-	hint:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-	hint:SetText("Click: Item Database  |  Shift-Click: Link")
+	panel.hint = S.Text(panel, "small", C.muted)
+	panel.hint:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	panel.hint:SetText("Click: Item Database  |  Shift-Click: Link")
+
+	function panel.fit(w, h)
+		local layout = SC.Window.WidthClass(w)
+		if layout ~= panel.layout then
+			panel.layout = layout
+			gatherFilters()
+			syncColumns()
+			syncGathered()
+			setShown(panel.hint, layout ~= "small")
+		end
+		fitFilters(w)
+		local top = rowY(ROWS[layout]) - CONTROL_H - GAP
+		tbl.frame:SetPoint("TOPLEFT", PAD, top)
+		tbl:SetSize(w - 2 * PAD, h + top - footerH)
+	end
+	panel.fit(width, height)
 
 	createDrawer(parent:GetParent())
 

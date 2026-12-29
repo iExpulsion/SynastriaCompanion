@@ -25,6 +25,8 @@ local SPEC_DELAY = 2
 
 local panel, state
 local selected
+-- which half a small window shows
+local pane = "list"
 
 local function spellIcon(id)
 	return id and select(3, GetSpellInfo(id)) or QUESTION
@@ -573,8 +575,22 @@ local function refreshLoadouts()
 	end
 end
 
+-- A small window has the list with its search, or the details.
+local function showPanes()
+	local small = panel.class == "small"
+	local list, detail = not small or pane == "list", not small or pane == "detail"
+	panel.panes.Paint(small and pane or nil)
+	for _, f in ipairs({ panel.showAll, panel.showActive, panel.showTasks, panel.search, panel.table.frame }) do
+		if list then f:Show() else f:Hide() end
+	end
+	-- hidden text has no height yet at a new width
+	if detail and not panel.detail:IsShown() then panel.detail.layouts = 2 end
+	if detail then panel.detail:Show() else panel.detail:Hide() end
+end
+
 function PerksUI.Refresh(keepScroll)
 	panel.pending = nil
+	showPanes()
 	refreshLoadouts()
 	local tasks = state.filter == "tasks"
 	panel.showAll:SetKind((state.filter ~= "active" and not tasks) and "selected" or "secondary")
@@ -694,8 +710,7 @@ local function create(parent, width, height)
 		PerksUI.Refresh()
 	end, "Show what your active perks are working toward, and your progress on each.")
 	panel.showTasks:SetPoint("LEFT", panel.showActive, "RIGHT", -1, 0)
-	local searchW = LIST_W - 3 * SEGMENT_W + 2 - GAP
-	panel.search = S.Input(panel, "SynastriaCompanionPerkSearch", searchW, "Search Perks", 40)
+	panel.search = S.Input(panel, "SynastriaCompanionPerkSearch", 100, "Search Perks", 40)
 	panel.search:SetPoint("LEFT", panel.showTasks, "RIGHT", GAP, 0)
 	panel.search:HookScript("OnTextChanged", function(self, user)
 		if user then
@@ -709,12 +724,19 @@ local function create(parent, width, height)
 	panel.loadouts = S.Dropdown(panel, 220, pickLoadout)
 	panel.loadouts:SetPoint("TOPRIGHT", -PAD, -PAD)
 	panel.loadouts.tooltipText = "Save your perks as a loadout, or load one."
+	panel.panes = SC.Window.PaneSwitch(panel, 72, {
+		{ key = "list", label = "Perks", tooltip = "Your character's perks." },
+		{ key = "detail", label = "Details", tooltip = "The selected perk." },
+	}, function(key)
+		pane = key
+		PerksUI.Refresh(true)
+	end)
+	panel.panes:SetPoint("TOPLEFT", PAD, -PAD)
 
-	local top = -PAD - CONTROL_H - GAP
+	local barH = CONTROL_H + GAP
 	local footerH = PAD + CONTROL_H + PAD
-	local listH = height + top - footerH
 
-	panel.table = SC.Table.New(panel, "SynastriaCompanionPerkTable", LIST_W, listH, {
+	panel.table = SC.Table.New(panel, "SynastriaCompanionPerkTable", LIST_W, height - PAD - barH - footerH, {
 		columns = {
 			{ key = "name", label = "Perk", width = 190, stretch = true, sortable = false },
 			{ key = "rank", label = "Rank", width = 84, justify = "RIGHT", sortable = false },
@@ -735,21 +757,38 @@ local function create(parent, width, height)
 				PerksUI.Refresh(true)
 			elseif item.perk then
 				selected = item.perk.id
-				if button == "RightButton" then toggle(selected) else PerksUI.Refresh(true) end
+				if button == "RightButton" then
+					toggle(selected)
+				else
+					pane = "detail"
+					PerksUI.Refresh(true)
+				end
 			end
 		end,
 	})
-	panel.table.frame:SetPoint("TOPLEFT", PAD, top)
 
-	panel.detail = createDetail(width - 2 * PAD - LIST_W - GAP, listH)
-	panel.detail:SetPoint("TOPLEFT", panel.table.frame, "TOPRIGHT", GAP, 0)
-	-- the details take the width; the client measures wrapped text only once it has drawn it at its new width, so
-	-- they're laid out again on the next frame too
+	panel.detail = createDetail(LIST_W, LIST_W)
+	-- Large and medium: the list, its search over it, beside the details, which take the width. Small: the switch and
+	-- Loadouts, then the list under its search, or the details. The client measures wrapped text only once it has drawn
+	-- it at its new width, so the details are laid out again on the next frame too.
 	function panel.fit(w, h)
-		panel.table:SetSize(LIST_W, h + top - footerH)
-		panel.detail.fit(w - 2 * PAD - LIST_W - GAP, h + top - footerH)
+		local class, inner = SC.Window.WidthClass(w), w - 2 * PAD
+		local small, changed = class == "small", class ~= panel.class
+		panel.class = class
+		local listW = small and inner or math.min(LIST_W, math.floor(inner / 2))
+		local barY = PAD + (small and barH or 0)
+		local detailX, detailY = small and PAD or PAD + listW + GAP, PAD + barH
+		panel.loadouts:SetWidth(small and math.min(220, inner - 2 * 72 + 1 - GAP) or 220)
+		panel.showAll:SetPoint("TOPLEFT", PAD, -barY)
+		panel.search:SetWidth(listW - 3 * SEGMENT_W + 2 - GAP)
+		panel.table.frame:SetPoint("TOPLEFT", PAD, -barY - barH)
+		panel.table:SetSize(listW, h - barY - barH - footerH)
+		panel.detail:SetPoint("TOPLEFT", detailX, -detailY)
+		panel.detail.fit(w - PAD - detailX, h - detailY - footerH)
 		panel.detail.layouts = 2
+		if changed then showPanes() end
 	end
+	panel.fit(width, height)
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)

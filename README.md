@@ -65,8 +65,10 @@ asks for them. Clicks can only ask out of combat.
   A narrow window shows only their icons, so the screens get more room; hover an icon for its name. The arrow at the
   bottom switches between names and icons at any size, and Companion keeps your choice.
 - **Resizing:** drag the window's bottom right corner to see more at once, and right-click the corner for the usual
-  size. Every screen fills the size you pick. Transmog, which starts out larger, keeps a size of its own, and
-  rearranges itself to fit a small window.
+  size. Every screen fills the size you pick, and rearranges itself as the window narrows: tables keep their most
+  useful columns, filters and buttons without room move behind **Filters**, **Options** or **More**, and in a small
+  window the screens with two halves, like Perks and Auto Loot, show one at a time with a switch on top. Transmog,
+  which starts out larger, keeps a size of its own.
 - **Title Bar:** **Theme** switches between Material, Classic, Cognac and Material Glass, after a reload;
   Companion offers to reload for you. **Size** makes the window and its popups bigger or smaller, from 80% to 200%, for large screens or bigger
   text. **Snap to Pixels** keeps borders crisp; turn it off to match your UI scale exactly. **Game Window** closes Companion and opens the game's own window for the screen you're on. **Close** closes

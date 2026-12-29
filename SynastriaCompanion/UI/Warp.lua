@@ -12,7 +12,9 @@ local C = S.colors
 local Warp = SC.Warp
 local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 
-local SEARCH_W = 240
+local SEARCH_W, MENU_W, COUNTS_H = 240, 70, 14
+-- the board's scroll bar and its gap
+local BAR_W = 14
 local MESSAGE_TIME, CHECK_TIME = 3, 1
 -- the tallest column, Outland over Northrend, fits the default window with two lines of favorites at this height
 local ROW_H, HEADER_H, GROUP_GAP = 19, 20, 8
@@ -150,7 +152,8 @@ local function layoutFavorites()
 	panel.more:ClearAllPoints()
 	panel.more:SetPoint("LEFT", panel, "TOPLEFT", x, panel.favoritesTop - (line - 1) * (CHIP_H + 4) - CHIP_H / 2)
 	panel.more:SetText(shown == 0 and "Right-Click a Warp to Keep It Here" or hidden > 0 and ("+%d More"):format(hidden) or "")
-	panel.board:SetPoint("TOPLEFT", PAD, panel.favoritesTop - line * (CHIP_H + 4) - 4)
+	panel.boardTop = panel.favoritesTop - line * (CHIP_H + 4) - 4
+	panel.scroll:SetPoint("TOPLEFT", PAD, panel.boardTop)
 end
 
 -- The board --------------------------------------------------------------------------------------------------------
@@ -186,32 +189,82 @@ local function createHeader(text)
 	local label = S.Text(header, "small", C.heading)
 	label:SetPoint("LEFT")
 	label:SetText(text)
+	header.label = label
 	S.Rule(header, "BOTTOM")
 	return header
 end
 
--- Places the board's columns: each is as wide as its longest name, and they share what's left of the width.
-local function layoutBoard()
-	local columns = panel.columns
-	local spare = panel.boardW - (#columns - 1) * PAD
-	for _, column in ipairs(columns) do spare = spare - column.width end
-	local share = math.floor(spare / math.max(1, #columns))
-	local x = 0
+-- Deals the columns into `count` lanes, each as wide as its widest column: one each in order, then the rest under the
+-- shortest lane. Returns the lanes, the width they need and the tallest one's height.
+local function dealLanes(columns, count)
+	local lanes, width, height = {}, (count - 1) * PAD, 0
 	for i, column in ipairs(columns) do
-		local width = column.width + share + (i == 1 and spare - share * #columns or 0)
-		for _, item in ipairs(column) do
-			item:SetPoint("TOPLEFT", x, item.y)
-			item:SetWidth(width)
+		local lane = lanes[i]
+		if i <= count then
+			lane = { width = 0, height = 0 }
+			lanes[i] = lane
+		else
+			lane = lanes[1]
+			for _, other in ipairs(lanes) do if other.height < lane.height then lane = other end end
 		end
-		x = x + width + PAD
+		column.top = lane.height
+		lane[#lane + 1] = column
+		lane.width, lane.height = math.max(lane.width, column.width), lane.height + column.height
+	end
+	for _, lane in ipairs(lanes) do width, height = width + lane.width, math.max(height, lane.height) end
+	return lanes, width, height
+end
+
+-- As many lanes as fit the width.
+local function fitLanes(columns, room)
+	local count = #columns
+	local lanes, width, height = dealLanes(columns, count)
+	while width > room and count > 1 do
+		count = count - 1
+		lanes, width, height = dealLanes(columns, count)
+	end
+	return lanes, width, height
+end
+
+-- Places the board under the favorites: its lanes share what's left of the width, and it scrolls when they're too tall.
+local function layoutBoard()
+	local columns, room = panel.columns, panel.boardW
+	local viewH = panel.height + panel.boardTop - PAD / 2 - CONTROL_H - PAD
+	panel.scroll:SetSize(room, viewH)
+	if #columns > 0 then
+		local lanes, used, height = fitLanes(columns, room)
+		if height > viewH then
+			room = room - BAR_W
+			lanes, used, height = fitLanes(columns, room)
+		end
+		local spare = room - used
+		local share = math.floor(spare / #lanes)
+		local x = 0
+		for i, lane in ipairs(lanes) do
+			local width = lane.width + share + (i == 1 and spare - share * #lanes or 0)
+			for _, column in ipairs(lane) do
+				-- the second half of a split continent needs no name beside the first, only when it's under another column
+				column.header.label:SetText(column.top == 0 and column.label or column.continent)
+				for _, item in ipairs(column) do
+					item:SetPoint("TOPLEFT", x, item.y - column.top)
+					item:SetWidth(width)
+				end
+			end
+			x = x + width + PAD
+		end
+		panel.scroll:SetSize(room, viewH)
+		panel.board:SetSize(room, height)
+		panel.scroll:UpdateScrollChildRect()
 	end
 end
 
 -- Draws the board once the game's list of warps is known, which can be after the screen is made.
 local function createBoard()
 	panel.columns = {}
+	local continent = ""
 	for i, groups in ipairs(Warp.Columns()) do
-		local column, y = { width = 0 }, 0
+		if groups[1].label ~= "" then continent = groups[1].label end
+		local column, y = { width = 0, label = groups[1].label, continent = continent }, 0
 		local function add(item, height)
 			item.y = y
 			column[#column + 1] = item
@@ -225,15 +278,16 @@ local function createBoard()
 			end
 			y = y - GROUP_GAP
 		end
+		column.header, column.height = column[1], -y
 		panel.columns[i] = column
 	end
-	layoutBoard()
 end
 
 function refresh()
 	if #panel.entries == 0 then createBoard() end
 	for _, b in ipairs(panel.entries) do paintEntry(b) end
 	layoutFavorites()
+	layoutBoard()
 	paintCounts()
 	panel.mapButton:SetChecked(SC.db.warp.mapButton)
 	if not panel.messageUntil then paintStatus() end
@@ -248,12 +302,12 @@ local function createFooter()
 	local label = S.Text(panel, "small")
 	label:SetPoint("RIGHT", panel.mark, "LEFT", -PAD, 0)
 	label:SetText("World Map Button")
+	panel.mapLabel = label
 	panel.mapButton = S.Check(panel, nil, function(box)
 		SC.db.warp.mapButton = not SC.db.warp.mapButton
 		box:SetChecked(SC.db.warp.mapButton)
 		WarpUI.UpdateMapButton()
 	end)
-	panel.mapButton:SetPoint("RIGHT", label, "LEFT", -6, 0)
 	panel.mapButton.tooltipText = "Show a button on the world map that warps to the zone it shows, or out of the dungeon "
 		.. "you're in. ScootsWarpMap has one too, so this one stays hidden while that addon is on."
 	panel.status = S.Text(panel, "small")
@@ -270,11 +324,9 @@ local function changed()
 	return found
 end
 
-local function create(parent, width)
+local function create(parent, width, height)
 	panel = CreateFrame("Frame", nil, parent)
 	panel.entries, panel.chips, panel.columns = {}, {}, {}
-	panel.boardW = width - 2 * PAD
-	panel.favoritesTop = -PAD - CONTROL_H - GAP
 
 	panel.search = S.Input(panel, "SynastriaCompanionWarpSearch", SEARCH_W, "Search Warps", 40)
 	panel.search:SetPoint("TOPLEFT", PAD, -PAD)
@@ -286,21 +338,55 @@ local function create(parent, width)
 	end)
 	panel.search:SetScript("OnEnterPressed", panel.search.ClearFocus)
 	panel.counts = S.Text(panel, "small")
-	panel.counts:SetPoint("RIGHT", panel, "TOPRIGHT", -PAD, -PAD - CONTROL_H / 2)
 
 	local favorites = S.Text(panel, "small", C.heading)
-	favorites:SetPoint("LEFT", panel, "TOPLEFT", PAD, panel.favoritesTop - CHIP_H / 2)
 	favorites:SetText("Favorites")
 	panel.more = S.Text(panel, "small", C.muted)
-	panel.board = CreateFrame("Frame", nil, panel)
-	panel.board:SetSize(panel.boardW, 1)
+	panel.scroll = CreateFrame("ScrollFrame", "SynastriaCompanionWarpBoard", panel, "UIPanelScrollFrameTemplate")
+	panel.board = CreateFrame("Frame", nil, panel.scroll)
+	panel.board:SetSize(width - 2 * PAD, 1)
+	panel.scroll:SetScrollChild(panel.board)
+	S.List.AutoHideBar(panel.scroll, "SynastriaCompanionWarpBoard")
 	createFooter()
-	function panel.fit(w)
-		panel.boardW = w - 2 * PAD
-		panel.board:SetWidth(panel.boardW)
-		layoutBoard()
-		layoutFavorites()
+	panel.menu = S.Popover(panel, "More", MENU_W, { tooltip = "The world map's Warp button." })
+	panel.menu:SetPoint("TOPRIGHT", -PAD, -PAD)
+
+	-- the World Map Button box: in the footer, or behind More in a small window
+	local function placeExtras(small)
+		panel.menu:Give(panel)
+		if small then
+			panel.mapLabel:Hide()
+			panel.menu:Take({ { panel.mapButton, label = "World Map Button", own = true } })
+			panel.menu:Show()
+		else
+			panel.mapLabel:Show()
+			panel.menu:Hide()
+			panel.mapButton:ClearAllPoints()
+			panel.mapButton:SetPoint("RIGHT", panel.mapLabel, "LEFT", -6, 0)
+		end
 	end
+	function panel.fit(w, h)
+		local class = SC.Window.WidthClass(w)
+		local small = class == "small"
+		if class ~= panel.class then
+			panel.class = class
+			placeExtras(small)
+			-- the counts get a row of their own in a small window
+			panel.counts:ClearAllPoints()
+			if small then
+				panel.counts:SetPoint("LEFT", panel, "TOPLEFT", PAD, -PAD - CONTROL_H - GAP - COUNTS_H / 2)
+			else
+				panel.counts:SetPoint("RIGHT", panel, "TOPRIGHT", -PAD, -PAD - CONTROL_H / 2)
+			end
+		end
+		panel.boardW, panel.height = w - 2 * PAD, h
+		panel.search:SetWidth(small and panel.boardW - MENU_W - GAP or SEARCH_W)
+		panel.favoritesTop = -PAD - CONTROL_H - GAP - (small and COUNTS_H + GAP or 0)
+		favorites:SetPoint("LEFT", panel, "TOPLEFT", PAD, panel.favoritesTop - CHIP_H / 2)
+		layoutFavorites()
+		layoutBoard()
+	end
+	panel.fit(width, height)
 
 	local nextCheck = 0
 	panel:SetScript("OnUpdate", function()

@@ -14,6 +14,8 @@ local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 local ORDER_W, PRESET_W, STATS_W, BUTTON_W = 300, 120, 120, 80
 
 local panel
+-- what a small window shows: the order or every affix
+local pane = "order"
 -- draft: the edited order, nil while it's the spec's own; message: the last apply's outcome, until the next edit
 local state = { slot = 1, search = "", stats = {}, statCount = 0 }
 local draft, message
@@ -89,7 +91,8 @@ local function renderOrder(order, now)
 		})
 	end
 	if #order == 0 then
-		list:Add({ text = S.Hex(C.muted, "No Affixes Yet"), sub = "Pick some on the right, or load a preset." })
+		list:Add({ text = S.Hex(C.muted, "No Affixes Yet"), sub = panel.class == "small" and "Pick some under Affixes, or load a preset."
+			or "Pick some on the right, or load a preset." })
 	end
 	list:End()
 end
@@ -196,8 +199,21 @@ local function statusText(order, now)
 	return text
 end
 
+local function setShown(f, shown)
+	if shown then f:Show() else f:Hide() end
+end
+
+-- A small window has the order or the affixes, the rest both.
+local function showPanes()
+	local small = panel.class == "small"
+	panel.panes.Paint(small and pane or nil)
+	setShown(panel.left, not small or pane == "order")
+	setShown(panel.pick, not small or pane == "affixes")
+end
+
 function refresh()
 	if panel and panel:IsVisible() then
+		showPanes()
 		local now = Affixes.Current()
 		if draft and now and Affixes.Same(draft, now) then draft = nil end
 		local order = draft or now or {}
@@ -221,6 +237,7 @@ local function apply()
 end
 
 local function export()
+	S.CloseMenus()
 	local order = draft or Affixes.Current() or {}
 	SC.TextDialog.ShowExport("Export Affix Order",
 		"Copy this to share the order or to paste it into another spec. The game's Item Affix Manager and Build Suite read it too.",
@@ -228,6 +245,7 @@ local function export()
 end
 
 local function import()
+	S.CloseMenus()
 	SC.TextDialog.AskImport("Import Affix Order",
 		"Paste an order exported from Companion or the game's Item Affix Manager: up to 16 affix numbers, separated by commas.",
 		function(text)
@@ -253,10 +271,18 @@ local function create(parent, width, height)
 	local listH = wellH - listTop - PAD
 	local wi = 1 + S.metrics.wellInset
 
+	panel.panes = SC.Window.PaneSwitch(panel, 72, {
+		{ key = "order", label = "Order", tooltip = "Your spec's affix order." },
+		{ key = "affixes", label = "Affixes", tooltip = "Every affix, to add to the order." },
+	}, function(key)
+		pane = key
+		refresh()
+	end)
+	panel.panes:SetPoint("TOPLEFT", PAD, -PAD)
+
 	-- left: the title and preset menu, then the order
 	local left = CreateFrame("Frame", nil, panel)
-	left:SetSize(ORDER_W, wellH)
-	left:SetPoint("TOPLEFT", PAD, -PAD)
+	panel.left = left
 	S.Well(left)
 	panel.preset = S.Dropdown(left, PRESET_W, function(i)
 		draft, message, state.slot = Affixes.Copy(Affixes.PRESETS[i].ids), nil, 1
@@ -280,8 +306,7 @@ local function create(parent, width, height)
 	-- right: a stat filter and a search box over every affix
 	local pickW = width - ORDER_W - 3 * PAD
 	local pick = CreateFrame("Frame", nil, panel)
-	pick:SetSize(pickW, wellH)
-	pick:SetPoint("TOPLEFT", ORDER_W + 2 * PAD, -PAD)
+	panel.pick = pick
 	S.Well(pick)
 	panel.stats = S.PickerButton(pick, STATS_W, statsSpec)
 	panel.stats:SetPoint("TOPLEFT", PAD, -PAD)
@@ -294,18 +319,8 @@ local function create(parent, width, height)
 	end)
 	panel.picker = S.List.New(pick, "SynastriaCompanionAffixPicker", pickW - 20 - 2 * wi, listH, nil, 20)
 	panel.picker.scroll:SetPoint("TOPLEFT", wi, -listTop)
-	function panel.fit(w, h)
-		wellH = h - PAD - footerH - PAD
-		listH = wellH - listTop - PAD
-		pickW = w - ORDER_W - 3 * PAD
-		left:SetHeight(wellH)
-		pick:SetSize(pickW, wellH)
-		panel.search:SetWidth(pickW - 2 * PAD - STATS_W - GAP)
-		panel.order:SetSize(ORDER_W - 20 - 2 * wi, listH)
-		panel.picker:SetSize(pickW - 20 - 2 * wi, listH)
-	end
 
-	-- footer: the status, then Export, Import, Reset and Apply at the right
+	-- footer: the status, then Export, Import, Reset and Apply at the right, the first two behind More unless large
 	panel.apply = S.Button(panel, "Apply", "primary", BUTTON_W, apply,
 		"Make this your spec's affix order. Needs an innkeeper nearby.")
 	panel.apply:SetPoint("BOTTOMRIGHT", -PAD, PAD)
@@ -315,13 +330,51 @@ local function create(parent, width, height)
 	end, "Go back to your spec's affix order.")
 	panel.reset:SetPoint("RIGHT", panel.apply, "LEFT", -GAP, 0)
 	panel.import = S.Button(panel, "Import", "secondary", BUTTON_W, import, "Paste an exported affix order.")
-	panel.import:SetPoint("RIGHT", panel.reset, "LEFT", -GAP, 0)
 	panel.export = S.Button(panel, "Export", "secondary", BUTTON_W, export, "Copy the order to share it or use it in another spec.")
-	panel.export:SetPoint("RIGHT", panel.import, "LEFT", -GAP, 0)
+	panel.more = S.Popover(panel, "More", 70, { up = true, menuWidth = 160, tooltip = "Import or export the order." })
+	panel.more:SetPoint("RIGHT", panel.reset, "LEFT", -GAP, 0)
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
-	panel.status:SetPoint("RIGHT", panel.export, "LEFT", -PAD, 0)
 	panel.status:SetJustifyH("LEFT")
+
+	local function placeExtras(class)
+		panel.more:Give(panel)
+		if class == "large" then
+			panel.more:Hide()
+			for button, beside in pairs({ [panel.import] = panel.reset, [panel.export] = panel.import }) do
+				button:ClearAllPoints()
+				button:SetPoint("RIGHT", beside, "LEFT", -GAP, 0)
+				button:SetWidth(BUTTON_W)
+			end
+		else
+			panel.more:Take({ { panel.import }, { panel.export } })
+			panel.more:Show()
+		end
+		panel.status:SetPoint("RIGHT", class == "large" and panel.export or panel.more, "LEFT", -PAD, 0)
+	end
+
+	-- Large and medium: the order beside the affixes. Small: the switch, then one of the two.
+	function panel.fit(w, h)
+		local class, last, inner = SC.Window.WidthClass(w), panel.class, w - 2 * PAD
+		local small = class == "small"
+		panel.class = class
+		if class ~= last then placeExtras(class) end
+		local top = PAD + (small and CONTROL_H + GAP or 0)
+		local orderW = small and inner or class == "medium" and math.min(ORDER_W, math.floor(inner * 0.42)) or ORDER_W
+		pickW = small and inner or inner - orderW - PAD
+		wellH = h - top - footerH - PAD
+		listH = wellH - listTop - PAD
+		left:SetSize(orderW, wellH)
+		left:SetPoint("TOPLEFT", PAD, -top)
+		pick:SetSize(pickW, wellH)
+		pick:SetPoint("TOPLEFT", small and PAD or orderW + 2 * PAD, -top)
+		panel.search:SetWidth(pickW - 2 * PAD - STATS_W - GAP)
+		panel.order:SetSize(orderW - 20 - 2 * wi, listH)
+		panel.picker:SetSize(pickW - 20 - 2 * wi, listH)
+		if last and class ~= last then refresh() end
+	end
+	panel.fit(width, height)
+	showPanes()
 
 	Affixes.onChange = function(text, color)
 		if text then message = S.Hex(C[color], text) end

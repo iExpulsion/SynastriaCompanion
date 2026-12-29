@@ -14,6 +14,8 @@ local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 
 local panel, rail, tbl, state
 local RAIL_W = 180
+-- what a small window shows: the list of boards or the open one
+local pane = "boards"
 
 local function boardName(t, arg)
 	local name, group
@@ -61,6 +63,22 @@ local function centerOnSelf(rows)
 	end
 end
 
+local function setShown(f, shown)
+	if shown then f:Show() else f:Hide() end
+end
+
+-- A small window has the boards or the ranking, the rest both.
+local function showPanes()
+	local small = panel.class == "small"
+	local ranking = not small or pane == "ranking"
+	panel.panes.Paint(small and pane or nil)
+	setShown(rail.frame, not small or pane == "boards")
+	setShown(tbl.frame, ranking)
+	for _, f in ipairs({ panel.title, panel.sub, panel.notes, panel.status }) do setShown(f, ranking) end
+	setShown(panel.refresh, ranking and state.type ~= nil)
+	setShown(panel.hint, not small)
+end
+
 local function render(scrollToSelf)
 	rail:SetItems(railEntries(), "Leaderboards Aren't Available", true)
 	local t, arg = state.type, state.arg
@@ -77,6 +95,8 @@ local function render(scrollToSelf)
 			notes[#notes + 1] = S.Hex(C.muted, label .. ": ") .. LB.ValueText(e.value, panel.vtype)
 		end
 		panel.notes:SetText(table.concat(notes, "    "))
+		-- they share a line, with room for only one of them in a small window
+		if panel.class == "small" and #notes > 0 then panel.sub:SetText("") end
 		-- only some boards (the dungeon and raid runs) send dates; the others get the wider table
 		local dated = false
 		for _, r in ipairs(rows) do
@@ -86,7 +106,6 @@ local function render(scrollToSelf)
 		panel.table = tbl
 		panel.plain.frame:Hide()
 		panel.dated.frame:Hide()
-		tbl.frame:Show()
 		tbl:SetItems(rows, data and "Nobody Is Ranked Yet" or "Waiting for the Server...", not scrollToSelf)
 		if scrollToSelf then centerOnSelf(rows) end
 		local mine
@@ -97,24 +116,23 @@ local function render(scrollToSelf)
 		for _, r in ipairs(rows) do if r.place then count = count + 1 end end
 		panel.status:SetText(data and (S.Count(count, "Ranked Player") .. (mine and ("  " .. S.Hex(C.muted, "|  Your Place: ") .. mine) or ""))
 			or S.Hex(C.muted, "Asked the Server"))
-		panel.refresh:Show()
 	else
 		panel.title:SetText("Leaderboards")
-		panel.sub:SetText("Pick a board on the left.")
+		panel.sub:SetText(panel.class == "small" and "Pick one under Boards." or "Pick a board on the left.")
 		panel.notes:SetText("")
 		panel.dated.frame:Hide()
 		tbl = panel.plain
 		panel.table = tbl
-		tbl.frame:Show()
 		tbl:SetItems({}, "Pick a Board")
 		panel.status:SetText("")
-		panel.refresh:Hide()
 	end
+	showPanes()
 end
 
 local function selectBoard(t, arg)
 	S.Dismiss()
 	state.type, state.arg = t, arg
+	pane = "ranking"
 	if arg ~= 0 then state.open = arg end
 	LB.Request(t, arg)
 	render(true)
@@ -191,11 +209,17 @@ local function create(parent, width, height)
 		end,
 	})
 	rail.isSelected = function(e) return e.type ~= nil and e.type == state.type and e.arg == state.arg end
-	rail.frame:SetPoint("TOPLEFT", PAD, -PAD)
+	pane = state.type and "ranking" or "boards"
+	panel.panes = SC.Window.PaneSwitch(panel, 72, {
+		{ key = "boards", label = "Boards", tooltip = "Every leaderboard." },
+		{ key = "ranking", label = "Ranking", tooltip = "The open leaderboard." },
+	}, function(key)
+		pane = key
+		render(key == "ranking")
+	end)
+	panel.panes:SetPoint("TOPLEFT", PAD, -PAD)
 
-	local x = PAD + RAIL_W + GAP
 	panel.title = S.Text(panel, "large")
-	panel.title:SetPoint("TOPLEFT", x, -PAD - 2)
 	panel.sub = S.Text(panel, "small", C.muted)
 	panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -3)
 	panel.refresh = S.Button(panel, "Refresh", "ghost", 70, function()
@@ -208,30 +232,42 @@ local function create(parent, width, height)
 	-- the board's notes, like the times a speed buff needs, under Refresh on the subtitle's line
 	panel.notes = S.Text(panel, "small")
 	panel.notes:SetJustifyH("RIGHT")
-	panel.notes:SetPoint("BOTTOMRIGHT", panel.refresh, "BOTTOMRIGHT", -8, -16)
 
 	for key, columns in pairs({ plain = PLAIN_COLUMNS, dated = DATED_COLUMNS }) do
-		local t = SC.Table.New(panel, nil, width - x - PAD, height + top - footerH, {
+		local t = SC.Table.New(panel, nil, width - RAIL_W - 2 * PAD - GAP, height + top - footerH, {
 			columns = columns, rowH = 20, cell = cell, tooltip = tooltip,
 		})
 		t.isSelected = function(row) return row.self end
-		t.frame:SetPoint("TOPLEFT", x, top)
 		panel[key] = t
 	end
 	tbl = panel.plain
 	panel.dated.frame:Hide()
 	panel.table, panel.rail = tbl, rail
-	function panel.fit(w, h)
-		rail:SetSize(RAIL_W, h - PAD - footerH)
-		panel.plain:SetSize(w - x - PAD, h + top - footerH)
-		panel.dated:SetSize(w - x - PAD, h + top - footerH)
-	end
 
 	panel.status = S.Text(panel, "small")
-	panel.status:SetPoint("BOTTOMLEFT", x, PAD)
-	local hint = S.Text(panel, "small", C.muted)
-	hint:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-	hint:SetText("Boards Update Every 8 Hours")
+	panel.hint = S.Text(panel, "small", C.muted)
+	panel.hint:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	panel.hint:SetText("Boards Update Every 8 Hours")
+
+	-- Large and medium: the boards beside the open one. Small: the switch and Refresh, then one of the two.
+	function panel.fit(w, h)
+		local class, last = SC.Window.WidthClass(w), panel.class
+		local small = class == "small"
+		panel.class = class
+		local x, bar = small and PAD or PAD + RAIL_W + GAP, small and CONTROL_H + GAP or 0
+		rail.frame:SetPoint("TOPLEFT", PAD, -PAD - bar)
+		rail:SetSize(small and w - 2 * PAD or RAIL_W, h - PAD - bar - footerH)
+		panel.title:SetPoint("TOPLEFT", x, -PAD - 2 - bar)
+		panel.notes:SetPoint("BOTTOMRIGHT", panel, "TOPRIGHT", -PAD - 8, -PAD - CONTROL_H - 16 - bar)
+		panel.status:SetPoint("BOTTOMLEFT", x, PAD)
+		if class ~= last then SC.Window.FitColumns(panel.dated, class, {}, { "ts" }) end
+		for _, t in ipairs({ panel.plain, panel.dated }) do
+			t.frame:SetPoint("TOPLEFT", x, top - bar)
+			t:SetSize(w - x - PAD, h + top - bar - footerH)
+		end
+		if last and class ~= last then render() end
+	end
+	panel.fit(width, height)
 
 	LB.onChange = function(t, arg)
 		if panel:IsVisible() and t == state.type and arg == state.arg then render(true) end

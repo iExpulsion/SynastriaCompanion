@@ -19,7 +19,7 @@ local SLOT_SIZE, SLOT_GAP, ENCHANT_SIZE = 36, 4, 22
 local STRIP_H = CONTROL_H + GAP
 -- The window's size for this screen, and the Items grid: as many cells of the game's window's size as fit (12 at
 -- its usual size), stretched to fill, never fewer than 3x2 nor more than 6x4, as each one is a character model.
-local WINDOW_W, WINDOW_H, MIN_WINDOW_W = 1230, 816, 560
+local WINDOW_W, WINDOW_H = 1230, 816
 -- Sets shows its list and the chosen set side by side from this width, else one at a time
 local SETS_PAIR_W = 500
 local CELL_W, CELL_H = 160, 192
@@ -1081,10 +1081,7 @@ function TransmogUI.Refresh()
 		if grid and key == tab then view:Show() else view:Hide() end
 	end
 	if character then panel.doll:Show() else panel.doll:Hide() end
-	for key, button in pairs({ character = panel.characterPane, grid = panel.gridPane }) do
-		button:SetKind((key == "grid") == (state.pane == "grid") and "selected" or "secondary")
-		if small then button:Show() else button:Hide() end
-	end
+	panel.paneRow.Paint(small and (grid and "grid" or "character") or nil)
 	panel.title:SetText(items and selectionLabel() or tab == "sets" and "Item Sets" or "Saved Looks")
 	panel.pick:SetText("")
 	if T.HasData() then
@@ -1712,17 +1709,14 @@ end
 
 -- A small window's switch between its two panes; the grid's page arrows share its row.
 local function createPanes()
-	panel.paneRow = CreateFrame("Frame", nil, panel)
-	local function button(label, pane, tooltip)
-		return S.Button(panel, label, "secondary", 96, function()
-			state.pane = pane
-			TransmogUI.Refresh()
-		end, tooltip)
-	end
-	panel.characterPane = button("Character", "character", "Your character and its slots.")
-	panel.characterPane:SetPoint("LEFT", panel.paneRow, "LEFT", 0, 0)
-	panel.gridPane = button("Appearances", "grid", "What the selected slot can look like, item sets and saved looks.")
-	panel.gridPane:SetPoint("LEFT", panel.characterPane, "RIGHT", -1, 0)
+	panel.paneRow = SC.Window.PaneSwitch(panel, 96, {
+		{ key = "character", label = "Character", tooltip = "Your character and its slots." },
+		{ key = "grid", label = "Appearances", tooltip = "What the selected slot can look like, item sets and saved looks." },
+	}, function(pane)
+		state.pane = pane
+		TransmogUI.Refresh()
+	end)
+	panel.characterPane, panel.gridPane = panel.paneRow.buttons.character, panel.paneRow.buttons.grid
 end
 
 local function createTabs()
@@ -1833,7 +1827,6 @@ SC.Window.AddScreen({
 	label = "Transmog",
 	iconSpell = T.SPELL,
 	size = { WINDOW_W, WINDOW_H },
-	minWidth = MIN_WINDOW_W,
 	create = create,
 	show = show,
 	spell = T.SPELL,

@@ -200,7 +200,6 @@ local function create(parent, width, height)
 	tbl.frame:SetPoint("TOPLEFT", PAD, top)
 	tbl:SetSort(state.sort, state.desc)
 	panel.table = tbl
-	function panel.fit(w, h) tbl:SetSize(w - 2 * PAD, h + top - footerH) end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
@@ -235,6 +234,36 @@ local function create(parent, width, height)
 		GameTooltip:Show()
 	end)
 	panel.ask:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+	-- in a small window the two boxes go behind a button; a row's tooltip has the counts of the columns left out
+	panel.options = S.Popover(panel, "Options", 84, { up = true, tooltip = "What you share and ask for." })
+	panel.options:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	panel.options:Hide()
+	function panel.fit(w, h)
+		local class = SC.Window.WidthClass(w)
+		if class ~= panel.class then
+			panel.class = class
+			SC.Window.FitColumns(tbl, class, { "tf", "wf", "lf" }, { "relation", "char", "seen" })
+			panel.options:Give(panel)
+			if class == "small" then
+				panel.shareLabel:Hide()
+				panel.askLabel:Hide()
+				panel.options:Take({ { panel.ask, label = "Ask Who Needs Items", own = true },
+					{ panel.share, label = "Share My Attunes", own = true } })
+				panel.options:Show()
+			else
+				panel.shareLabel:Show()
+				panel.askLabel:Show()
+				panel.options:Hide()
+				panel.share:ClearAllPoints()
+				panel.share:SetPoint("RIGHT", panel.shareLabel, "LEFT", -6, 0)
+				panel.ask:ClearAllPoints()
+				panel.ask:SetPoint("RIGHT", panel.askLabel, "LEFT", -6, 0)
+			end
+		end
+		tbl:SetSize(w - 2 * PAD, h + top - footerH)
+	end
+	panel.fit(width, height)
 
 	Friends.onChange = function()
 		if panel:IsVisible() then render() end

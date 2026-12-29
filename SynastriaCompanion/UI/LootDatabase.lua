@@ -267,12 +267,14 @@ function render()
 		panel.status:SetText("")
 	end
 	setShown(panel.attunableOnly, view.kind == "loot")
-	setShown(panel.attunableLabel, view.kind == "loot")
+	setShown(panel.attunableLabel, view.kind == "loot" and panel.class ~= "small")
+	setShown(panel.hint, panel.class ~= "small")
 	panel.hint:SetText(view.kind == "item" and "Click: Open or Show Loot  |  Right-Click: Track on Map"
 		or "Click: Where It Comes From  |  Shift-Click: Link")
 end
 
 local function viewTarget()
+	S.CloseMenus()
 	local id = LootDB.UnitNpcId("target")
 	if id and LootDB.HasDrops(0, id) then
 		openLoot(0, id, UnitName("target"), GetZoneText and GetZoneText() or nil)
@@ -304,14 +306,16 @@ local function create(parent, width, height)
 	end)
 
 	local options = S.Button(panel, "Options", "ghost", 70, function()
+		S.CloseMenus()
 		if InterfaceOptionsFrame_OpenToCategory then
 			InterfaceOptionsFrame_OpenToCategory("[Syn] Loot DB")
 			InterfaceOptionsFrame_OpenToCategory("[Syn] Loot DB")
 		end
 	end, "The game's Loot Database options: Alt-click to open items here, and the source lines in tooltips.")
-	options:SetPoint("TOPRIGHT", -PAD, -PAD)
 	local target = S.Button(panel, "Target's Loot", "secondary", 104, viewTarget, "Show what your target drops.")
-	target:SetPoint("RIGHT", options, "LEFT", -GAP, 0)
+	panel.more = S.Popover(panel, "More", 70, { tooltip = "Your target's loot and the options." })
+	panel.more:SetPoint("TOPRIGHT", -PAD, -PAD)
+	panel.options, panel.target = options, target
 
 	panel.headIcon = CreateFrame("Button", nil, panel)
 	panel.headIcon:SetSize(HEADER_H, HEADER_H)
@@ -330,6 +334,8 @@ local function create(parent, width, height)
 		if self.link and IsModifiedClick() then HandleModifiedItemClick(self.link) end
 	end)
 	panel.headTitle = S.Text(panel, "large")
+	panel.headTitle:SetJustifyH("LEFT")
+	panel.headTitle:SetWordWrap(false)
 	panel.headSub = S.Text(panel, "small", C.muted)
 	panel.headSub:SetPoint("TOPLEFT", panel.headTitle, "BOTTOMLEFT", 0, -3)
 
@@ -337,8 +343,6 @@ local function create(parent, width, height)
 		self:SetChecked(not self.on)
 		render()
 	end)
-	-- centered where the 14px box used to sit, on the heading's line
-	panel.attunableOnly:SetPoint("TOPRIGHT", -PAD - 110, -PAD - CONTROL_H - GAP - 10 + (S.CHECK_H - 14) / 2)
 	panel.attunableLabel = S.Text(panel, "small")
 	panel.attunableLabel:SetPoint("LEFT", panel.attunableOnly, "RIGHT", 6, 0)
 	panel.attunableLabel:SetText("Still to Attune")
@@ -356,7 +360,39 @@ local function create(parent, width, height)
 		function(tt, r) if r.link then tt:SetHyperlink(r.link) end end, ITEM_SORT, "chance", tableH, true)
 	panel.results.frame:SetPoint("TOPLEFT", PAD, searchTop)
 	for _, t in ipairs({ panel.sources, panel.loot }) do t.frame:SetPoint("TOPLEFT", PAD, tableTop) end
+	-- The buttons and Still to Attune: in the row and on the heading's line, or behind More in a small window.
+	local function placeExtras(small)
+		panel.more:Give(panel)
+		if small then
+			panel.more:Take({ { target }, { options },
+				{ panel.attunableOnly, label = "Still to Attune", own = true } })
+			panel.more:Show()
+		else
+			panel.more:Hide()
+			options:ClearAllPoints()
+			options:SetPoint("TOPRIGHT", -PAD, -PAD)
+			options:SetWidth(70)
+			target:ClearAllPoints()
+			target:SetPoint("RIGHT", options, "LEFT", -GAP, 0)
+			target:SetWidth(104)
+			-- centered where the 14px box used to sit, on the heading's line
+			panel.attunableOnly:ClearAllPoints()
+			panel.attunableOnly:SetPoint("TOPRIGHT", -PAD - 110, -PAD - CONTROL_H - GAP - 10 + (S.CHECK_H - 14) / 2)
+		end
+	end
 	function panel.fit(w, h)
+		local class, last = SC.Window.WidthClass(w), panel.class
+		local small = class == "small"
+		panel.class = class
+		if class ~= last then
+			SC.Window.FitColumns(panel.results, class, {}, { "kind", "status" })
+			SC.Window.FitColumns(panel.sources, class, { "per", "spawns" }, { "type", "zone" })
+			SC.Window.FitColumns(panel.loot, class, { "per" }, { "type", "status" })
+			placeExtras(small)
+		end
+		panel.search:SetWidth(small and w - 2 * PAD - 64 - 70 - 2 * GAP or 260)
+		panel.headTitle:SetWidth(w - 2 * PAD - HEADER_H - GAP - (small and 0 or 110 + S.CHECK_H))
+		if last and class ~= last then render() end
 		panel.results:SetSize(w - 2 * PAD, h + searchTop - footerH)
 		panel.sources:SetSize(w - 2 * PAD, h + tableTop - footerH)
 		panel.loot:SetSize(w - 2 * PAD, h + tableTop - footerH)
@@ -371,6 +407,7 @@ local function create(parent, width, height)
 		if panel.pending and GetTime() >= panel.pending then runSearch() end
 	end)
 	stack = { { kind = "search" } }
+	panel.fit(width, height)
 	return panel
 end
 

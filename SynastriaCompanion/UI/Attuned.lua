@@ -12,7 +12,8 @@ local C = S.colors
 local Attuned = SC.Attuned
 local FORGES = SC.Attune.FORGES
 local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
-local COUNT_ROW_H = 18
+-- the least the counts' label column takes
+local COUNT_ROW_H, LABEL_W = 18, 90
 
 local panel, tbl, cols, state
 local KEYS = { "total", "misc", "armor", "weapon", "inactive" }
@@ -81,12 +82,28 @@ local function ago(t)
 	return ("%d Hr Ago"):format(secs / 3600)
 end
 
--- The Account and This Character rows: attuned, then each forge level in its color.
+-- The Account and This Character rows: attuned, then each forge level in its color, by its initials when small.
+local SHORT_FORGES = { [0] = "All", "TF", "WF", "LF" }
+
 local function refreshCounts()
+	local names = panel.class == "small" and SHORT_FORGES or FORGES
 	for r, scope in ipairs(Attuned.SCOPES) do
 		Attuned.Count(scope.flags, counts)
 		for c, fs in ipairs(panel.counts[r]) do
-			fs:SetText(commas(counts[c]) .. " " .. S.Hex(c == 1 and C.good or C.forge[c - 1], FORGES[c - 1]))
+			fs:SetText(commas(counts[c]) .. " " .. S.Hex(c == 1 and C.good or C.forge[c - 1], names[c - 1]))
+		end
+	end
+end
+
+-- The columns a narrow table leaves out are in the row's tooltip.
+local function tooltip(tt, row)
+	if row.stat then
+		tt:AddLine(row.name, 1, 1, 1)
+		for _, col in ipairs(COLUMNS) do
+			if col.key ~= "stat" then
+				local text, color = cell(row, col.key)
+				if text ~= "" then tt:AddDoubleLine(col.label, text, 0.8, 0.8, 0.8, color[1], color[2], color[3]) end
+			end
 		end
 	end
 end
@@ -118,7 +135,7 @@ end
 -- Spreads the counts over the width; the label column takes what's spare.
 local function fitCounts(width)
 	local inner = width - 2 * PAD
-	local cellW = math.floor(inner / 5)
+	local cellW = math.min(math.floor(inner / 5), math.floor((inner - LABEL_W) / 4))
 	local labelW = inner - 4 * cellW
 	for r, cells in ipairs(panel.counts) do
 		for c, fs in ipairs(cells) do
@@ -156,7 +173,6 @@ local function create(parent, width, height)
 			for c = 1, 4 do cells[c] = S.Text(panel, "small") end
 			panel.counts[r] = cells
 		end
-		fitCounts(width)
 		top = top - #Attuned.SCOPES * COUNT_ROW_H - GAP
 	end
 	local footerH = PAD + CONTROL_H + PAD
@@ -171,16 +187,26 @@ local function create(parent, width, height)
 	tbl.frame:SetPoint("TOPLEFT", PAD, top)
 	tbl:SetSort(state.sort, state.desc)
 	panel.table = tbl
-	function panel.fit(w, h)
-		if panel.counts then fitCounts(w) end
-		tbl:SetSize(w - 2 * PAD, h + top - footerH)
-	end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
-	local hint = S.Text(panel, "small", C.muted)
-	hint:SetPoint("RIGHT", panel.load, "LEFT", -PAD, 0)
-	hint:SetText("Hover a Column for What It Counts")
+	panel.hint = S.Text(panel, "small", C.muted)
+	panel.hint:SetPoint("RIGHT", panel.load, "LEFT", -PAD, 0)
+	panel.hint:SetText("Hover a Column for What It Counts")
+
+	function panel.fit(w, h)
+		local class = SC.Window.WidthClass(w)
+		if class ~= panel.class then
+			panel.class = class
+			SC.Window.FitColumns(tbl, class, { "inactive" }, { "misc", "armor", "weapon" })
+			tbl.tooltip = class ~= "large" and tooltip or nil
+			if class == "small" then panel.hint:Hide() else panel.hint:Show() end
+			if panel.counts then refreshCounts() end
+		end
+		if panel.counts then fitCounts(w) end
+		tbl:SetSize(w - 2 * PAD, h + top - footerH)
+	end
+	panel.fit(width, height)
 
 	Attuned.onChange = function()
 		if panel:IsVisible() then refresh() end

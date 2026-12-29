@@ -13,9 +13,9 @@ local PAD, CONTROL_H = S.PAD, S.CONTROL_H
 
 local panel, tbl, state
 local ALL_KEY, RECENT_KEY = "\1all", "\1recent"
-local RAIL_W = 168
+local RAIL_W, SEARCH_W, TYPES_W = 168, 260, 150
 -- the least the lists shrink to; the layout sizes them from there
-local TABLE_W, LIST_H = 400, 200
+local TABLE_W, LIST_H = 300, 200
 local SEARCH_DELAY = 0.15
 
 local qualityColor = S.QualityColor
@@ -88,6 +88,12 @@ local function refresh(keepScroll)
 	end
 	for _, entry in ipairs(rail) do entry.count = counts[entry.key] or 0 end
 	panel.rail:SetItems(rail, nil, true)
+	local types = {}
+	for i, entry in ipairs(rail) do
+		types[i] = entry.header and { heading = entry.label } or { value = entry.key, text = entry.label }
+		if entry.key == (state.type or ALL_KEY) then panel.types:SetText(entry.label) end
+	end
+	panel.types:SetOptions(types)
 
 	sortItems(rows)
 	local empty = searching and "No Materials Match" or state.type == RECENT_KEY and "Nothing Looted Lately"
@@ -145,13 +151,22 @@ local function cell(row, key)
 	end
 end
 
+local function pickType(key)
+	state.type = key ~= ALL_KEY and key or nil
+	refresh()
+end
+
+local function setShown(f, shown)
+	if shown then f:Show() else f:Hide() end
+end
+
 local function create(parent, width, height)
 	SC.db.bank = SC.db.bank or {}
 	state = SC.db.bank
 	state.sort = state.sort or "name"
 	panel = CreateFrame("Frame", nil, parent)
 
-	panel.search = S.Input(panel, "SynastriaCompanionBankSearch", 260, "Search Materials", 60)
+	panel.search = S.Input(panel, "SynastriaCompanionBankSearch", SEARCH_W,"Search Materials", 60)
 	panel.search:HookScript("OnTextChanged", function(self, user)
 		if user then
 			state.search = self:GetText()
@@ -159,6 +174,9 @@ local function create(parent, width, height)
 		end
 	end)
 	panel.search:SetScript("OnEnterPressed", panel.search.ClearFocus)
+	-- the type list as a menu, for a small window
+	panel.types = S.Dropdown(panel, TYPES_W, pickType)
+	panel.types:SetPoint("TOPRIGHT", -PAD, -PAD)
 
 	panel.rail = SC.Table.New(panel, "SynastriaCompanionBankTypes", RAIL_W, LIST_H, {
 		columns = { { key = "label", label = "Type", width = 120, sortable = false },
@@ -172,10 +190,7 @@ local function create(parent, width, height)
 			return entry.count > 0 and tostring(entry.count) or "", C.muted
 		end,
 		onClick = function(entry)
-			if entry.key then
-				state.type = entry.key ~= ALL_KEY and entry.key or nil
-				refresh()
-			end
+			if entry.key then pickType(entry.key) end
 		end,
 	})
 	panel.rail.isSelected = function(entry) return entry.key == (state.type or ALL_KEY) end
@@ -200,7 +215,6 @@ local function create(parent, width, height)
 	panel.flex:Add(lists, { share = 1, min = LIST_H })
 	-- the footer, anchored to the bottom below
 	panel.flex:Add(nil, { size = CONTROL_H, gap = PAD })
-	panel.flex:Fill(panel, width, height)
 
 	local depositAll = S.Button(panel, "Deposit All", "primary", 110, function()
 		Bank.DepositAll()
@@ -210,8 +224,25 @@ local function create(parent, width, height)
 	local hint = S.Text(panel, "small", C.muted)
 	hint:SetPoint("RIGHT", depositAll, "LEFT", -PAD, 0)
 	hint:SetText("Click: Withdraw  |  Right-Click: Deposit")
+	panel.hint = hint
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
+
+	-- Large and medium: the types beside the materials. Small: the materials, with the types in a menu.
+	function panel.fit(w, h)
+		local class = SC.Window.WidthClass(w)
+		local small = class == "small"
+		if class ~= panel.class then
+			panel.class = class
+			SC.Window.FitColumns(tbl, class, { "recent" }, { "bags" })
+			setShown(panel.rail.frame, not small)
+			setShown(panel.types, small)
+			setShown(hint, not small)
+		end
+		panel.search:SetWidth(small and w - 2 * PAD - S.GAP - TYPES_W or SEARCH_W)
+		panel.flex:Place(panel, w, h)
+	end
+	panel.fit(width, height)
 
 	panel:SetScript("OnUpdate", function()
 		if panel.pending and GetTime() >= panel.pending then refresh(panel.keepScroll) end
