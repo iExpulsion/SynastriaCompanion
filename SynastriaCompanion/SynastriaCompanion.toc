@@ -23,6 +23,7 @@ Friends.lua
 LootFilter.lua
 LootTemplates.lua
 Perks.lua
+PerkLoadouts.lua
 Data\ItemSets.lua
 Data\Crafted.lua
 Transmog.lua
@@ -38,6 +39,7 @@ UI\Window.lua
 UI\ZonePicker.lua
 UI\TextDialog.lua
 UI\Perks.lua
+UI\PerkLoadouts.lua
 UI\Transmog.lua
 UI\Attunable.lua
 UI\Attuned.lua

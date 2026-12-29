@@ -228,6 +228,15 @@ local function renderDetail()
 		if ok then d.toggle:Enable() else d.toggle:Disable() end
 		d.toggle.tooltipText = why
 		d.state:SetText(on and S.Hex(C.good, "Active") or S.Hex(C.muted, "Inactive"))
+		local PL = SC.PerkLoadouts
+		if PL and PL.IsMisc(id) then
+			local shared = PL.IsShared(id)
+			d.share:SetLabel(shared and "In Shared Perks" or "Update Shared")
+			if shared then d.share:Disable() else d.share:Enable() end
+			d.share:Show()
+		else
+			d.share:Hide()
+		end
 
 		local y = SECTIONS_Y
 		local function header(fs, text)
@@ -361,8 +370,47 @@ local function footer()
 		or S.Hex(C.muted, "Visit an Innkeeper to Activate or Deactivate Perks"))
 end
 
+-- The Loadouts menu: the loadout the character's perks match is its label. The loadout files are newer than this
+-- one, so after an update and only a /reload they're missing and the menu stays hidden until a restart.
+local function loadoutOptions()
+	local PL = SC.PerkLoadouts
+	local options, list = { { heading = "Review and Load" } }, PL.List()
+	for _, l in ipairs(list) do
+		options[#options + 1] = { value = { loadout = l.name }, text = l.name,
+			tooltip = S.Count(#l.perks, "Perk") .. ". Shows what would change before anything does." }
+	end
+	options[#options + 1] = { value = "shared", text = PL.SHARED.name,
+		tooltip = "The Misc perks every character's loadouts apply. Shows what would change before anything does." }
+	options[#options + 1] = { heading = "Loadouts" }
+	options[#options + 1] = { value = "save", text = "Save Current Perks...",
+		tooltip = "Save your active perks, options and abilities as a loadout for this character." }
+	if #list > 0 then
+		options[#options + 1] = { value = "manage", text = "Manage...", tooltip = "Load, rename or delete your loadouts." }
+	end
+	return options
+end
+
+local function pickLoadout(value)
+	local selectedLoadout = type(value) == "table" and value.loadout or value == "shared" and SC.PerkLoadouts.SHARED or nil
+	SC.PerkLoadoutSheet.Open(selectedLoadout, value == "save")
+end
+
+local function refreshLoadouts()
+	local ready = SC.PerkLoadouts ~= nil and SC.PerkLoadoutSheet ~= nil and Perks.HasData()
+	if ready then
+		local current = SC.PerkLoadouts.Current()
+		panel.loadouts:SetText(current and "Loadout: " .. current.name or "Loadouts")
+		panel.loadouts:SetOptions(loadoutOptions())
+		panel.loadouts:Show()
+		SC.PerkLoadoutSheet.Refresh()
+	else
+		panel.loadouts:Hide()
+	end
+end
+
 function PerksUI.Refresh(keepScroll)
 	panel.pending = nil
+	refreshLoadouts()
 	local tasks = state.filter == "tasks"
 	panel.showAll:SetKind((state.filter ~= "active" and not tasks) and "selected" or "secondary")
 	panel.showActive:SetKind(state.filter == "active" and "selected" or "secondary")
@@ -456,6 +504,11 @@ local function createDetail(width, height)
 	d.toggle:SetPoint("TOPLEFT", PAD, -TOGGLE_Y)
 	d.state = S.Text(child, "small")
 	d.state:SetPoint("LEFT", d.toggle, "RIGHT", GAP, 0)
+	d.share = S.Button(child, "Update Shared", "secondary", 110, function()
+		SC.PerkLoadouts.Share(selected)
+		PerksUI.Refresh(true)
+	end, "Shared Perks holds the Misc perks every character's loadouts apply. Save this perk there as it is now, on or off, with its options.")
+	d.share:SetPoint("TOPRIGHT", -PAD, -TOGGLE_Y)
 
 	for _, key in ipairs({ "current", "next", "max", "synergy", "set", "task", "info" }) do
 		d[key .. "Head"] = S.Text(child, "normal", C.heading)
@@ -503,6 +556,10 @@ local function create(parent, width, height)
 	end)
 	panel.search:SetScript("OnEnterPressed", panel.search.ClearFocus)
 
+	panel.loadouts = S.Dropdown(panel, 220, pickLoadout)
+	panel.loadouts:SetPoint("TOPRIGHT", -PAD, -PAD)
+	panel.loadouts.tooltipText = "Save your perks as a loadout, or load one."
+
 	local top = -PAD - CONTROL_H - GAP
 	local footerH = PAD + CONTROL_H + PAD
 	local listH = height + top - footerH
@@ -541,6 +598,9 @@ local function create(parent, width, height)
 
 	panel:SetScript("OnUpdate", function()
 		if panel.pending and GetTime() >= panel.pending then PerksUI.Refresh(panel.keepScroll) end
+	end)
+	panel:SetScript("OnHide", function()
+		if SC.PerkLoadoutSheet then SC.PerkLoadoutSheet.Hide() end
 	end)
 	Perks.onChange = function() PerksUI.Changed() end
 	return panel

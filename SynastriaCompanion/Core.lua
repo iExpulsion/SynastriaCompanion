@@ -14,6 +14,9 @@ local DEFAULTS = {
 	-- Auto Loot templates for every character: { filters = { [name] = { name, options, rules } },
 	-- rules = { [name] = { name, rule } } } (LootTemplates.lua)
 	lootTemplates = { filters = {}, rules = {} },
+	-- perk loadouts by character GUID and name, and every character's Misc perks by perk ID (PerkLoadouts.lua)
+	perkLoadouts = {},
+	sharedPerks = {},
 	-- the style kit's skin: "material", "classic" or "cognac"
 	skin = "material",
 	-- scale windows so their units are whole screen pixels

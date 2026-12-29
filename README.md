@@ -15,6 +15,8 @@ one of its windows, Companion opens instead.
   minimap button or a data bar like ElvUI's opens any of them.
 - **Perks in One Place:** every perk by category with its limit, the effect at your rank and the next, set bonuses,
   options, and what the next rank takes and how far along you are.
+- **Perk Loadouts:** save your active perks with their options and abilities by name, see what a loadout would change,
+  and switch to it at an innkeeper. Your Misc perks stay the same on every character.
 - **A Wardrobe for Transmog:** your character with a button for every slot, a searchable grid of models for each
   slot's appearances, item sets with their recolors, where you pick which pieces to put on, and looks saved for
   your whole account. Hovering any of them tries it on your character.
@@ -81,6 +83,16 @@ Perks are activated and deactivated at an innkeeper, as in the game: talk to one
 the **Activate** button (or a right-click on the perk) works until you close the window. The View Perks spell opens the
 screen to look only. Opening [Synastria Build Suite](https://github.com/iExpulsion/SynastriaBuildSuite) from the
 innkeeper keeps Companion out of its way, and builds still apply.
+
+**Loadouts**, at the top right, saves your active perks with their options and abilities under a name, for this
+character. Pick a loadout to see every change it would make, then click **Load**. Options and abilities change
+anywhere, and the perks themselves at an innkeeper. The menu shows the name of the loadout your perks match.
+
+Misc perks aren't part of a loadout. They're kept in **Shared Perks**, one list for every character that each loadout
+applies too. Saving a loadout adds any Misc perks and options the list doesn't have yet, on or off, so a class's own
+perks, like a Shaman's Automatic Totems, join it the first time you save on that class. Until then they're left alone.
+To change what the list holds, click **Update Shared** in a Misc perk's details, or pick Shared Perks in the menu and
+click **Use Current** to take all of this character's at once.
 
 ### Transmog
 
