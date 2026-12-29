@@ -104,6 +104,8 @@ both addons use the same Shared Perks.
 
 ### Transmog
 
+![Transmog: your character with a button per slot, and a page of appearances shown on your character](docs/images/transmog.png)
+
 Laid out like the retail wardrobe, in a larger window than the other screens (it shrinks to fit smaller screens).
 Along the top: pick one of your ten transmog looks from **Look** (**Active**
 marks the one you're wearing), rename it, and **Activate** it. **Auto Activate on Spec**, above your character,
@@ -157,7 +159,7 @@ Titanforged, Warforged and Lightforged. These show as soon as the screen opens a
 
 ### Attunable Items
 
-![Attunable Items: filters across the top, and every attunable item in a sortable table](docs/images/attunable-items.png)
+![Attunable Items: filters across the top, every attunable item in a sortable table, and the Advanced Filters drawer open on the right](docs/images/attunable-items.png)
 
 The attune search, rebuilt. Every result is shown (the game's window stops at 500), and the filters apply as you
 type. It has the game's filters: the mode (Attunable or Attuned, for this character or the account, or All), class
@@ -191,6 +193,8 @@ each item's forge level in the game's colors. The footer shows the attuned share
 Click an item to open it in the Item Database, or Shift-click it to link it.
 
 ### Affix Manager
+
+![Affix Manager: the spec's priority order on the left, and every affix with a stat filter and search on the right](docs/images/affix-manager.png)
 
 The game's Item Affix Manager. When an item has more than one of its affixes attuned, the first one in this order
 is the one that's active. The order belongs to your talent spec and holds up to 16 affixes.
@@ -261,7 +265,7 @@ Attune** narrows that list to what you haven't attuned. **Back** steps through e
 follow a drop chain and return. **Options** opens the game's loot database settings, such as Alt-click to open
 items and source lines in tooltips.
 
-![Item Database: a search for "heart" with each item's type, item level and attune status](docs/images/item-database.png)
+![Item Database: a search for "hammer" with each item's type, item level and attune status](docs/images/item-database.png)
 
 ### Friends
 
@@ -294,7 +298,7 @@ Each board shows its ranks with the player, their account, the score (a count, a
 boards that have one, the date. Your own place is highlighted and scrolled into view, and the times for the speed
 buff show at the top. **Refresh** asks for a board again; the server answers at most once a minute per board.
 
-![Leaderboards: the board list by category, and the Total Attunes board's ranked players and scores](docs/images/leaderboards.png)
+![Leaderboards: the board list by category, and the Fastest Prestige board's ranked players and scores](docs/images/leaderboards.png)
 
 ## Commands
 
