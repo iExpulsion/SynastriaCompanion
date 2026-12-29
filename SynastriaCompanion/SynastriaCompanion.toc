@@ -1,6 +1,6 @@
 ## Interface: 30300
 ## Title: |cffff9a2eSynastria Companion|r
-## Notes: Cleaner replacements for Synastria's own windows: perks, transmog, attunes, auto loot, the resource bank, the item database and leaderboards, plus friends' attunes. /scomp
+## Notes: Cleaner replacements for Synastria's own windows: perks, transmog, warps, attunes, auto loot, the resource bank, the item database and leaderboards, plus friends' attunes. /scomp
 ## Author: Expulsion
 ## Version: 1.17.0
 ## OptionalDeps: DragonUI
@@ -28,6 +28,8 @@ PerkLoadouts.lua
 Data\ItemSets.lua
 Data\Crafted.lua
 Transmog.lua
+Data\WarpSpots.lua
+Warp.lua
 UI\Style.lua
 UI\Skins\Cognac\Atlas.lua
 UI\Skins\Cognac\Skin.lua
@@ -42,6 +44,7 @@ UI\TextDialog.lua
 UI\Perks.lua
 UI\PerkLoadouts.lua
 UI\Transmog.lua
+UI\Warp.lua
 UI\Attunable.lua
 UI\Attuned.lua
 UI\Affixes.lua

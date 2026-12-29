@@ -33,6 +33,8 @@ local DEFAULTS = {
 	probedAt = {},
 	-- players not asked who needs an item, by account ID or "character:<name>" (the Friends screen's Ask column)
 	noAsk = {},
+	-- favorite warps by index, for every character, and whether the world map has a Warp button (Warp.lua)
+	warp = { favorites = {}, mapButton = true },
 }
 
 -- What other addons may use, as SynastriaCompanion.API. Look it up when needed, since Companion may not be

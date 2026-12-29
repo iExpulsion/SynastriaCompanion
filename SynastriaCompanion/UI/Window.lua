@@ -19,7 +19,7 @@ local current
 
 -- The sidebar's sections and the screens in each, in order.
 Window.SECTIONS = {
-	{ label = "Character", screens = { "perks", "transmog" } },
+	{ label = "Character", screens = { "perks", "transmog", "warp" } },
 	{ label = "Attunes", screens = { "attuned", "attunable", "affixes" } },
 	{ label = "Loot", screens = { "lootfilter", "bank", "lootdb" } },
 	{ label = "Community", screens = { "friends", "leaderboards" } },
