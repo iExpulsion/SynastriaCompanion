@@ -1,4 +1,4 @@
--- Vendored from MaterialCraftUI v1.14.0-2-gebdb753. Change it there, then run tools/sync_style.py.
+-- Vendored from MaterialCraftUI v1.14.0-6-gf91e9bf. Change it there, then run tools/sync_style.py.
 -- MIT License, Copyright (c) 2026 Expulsion: https://github.com/iExpulsion/MaterialCraftUI
 -- MaterialCraftUI: a flat dark style kit for WoW 3.3.5 addons on Material 3 color roles: one accent color, 1px
 -- borders, state layers and a few button kinds. Each addon ships its own copy, listed in its .toc, and reads it
@@ -733,6 +733,12 @@ function Flex:SetSize(width, height)
 	end
 end
 
+-- Lays it out in a frame at a size without following the frame, for a view that swaps between several.
+function Flex:Place(frame, width, height)
+	self.frame, self.width, self.height = frame, math.floor(width + 0.5), math.floor(height + 0.5)
+	self:Layout()
+end
+
 function Flex:Fill(frame, width, height)
 	self.frame = frame
 	self:SetSize(width or frame:GetWidth() or 0, height or frame:GetHeight() or 0)
@@ -979,8 +985,16 @@ function S.TrackPopup(popup)
 	menus[#menus + 1] = popup
 end
 
-function S.CloseMenus()
-	for _, menu in ipairs(menus) do menu:Hide() end
+local function within(frame, root)
+	while frame and frame ~= root do frame = frame:GetParent() end
+	return frame ~= nil
+end
+
+-- `from`, a control about to open a menu of its own, keeps the popover it's in open.
+function S.CloseMenus(from)
+	for _, menu in ipairs(menus) do
+		if not (from and within(from, menu)) then menu:Hide() end
+	end
 end
 
 -- Edit boxes S.Dismiss and outside clicks clear. S.Input tracks its own; the other edit boxes call this once their
@@ -1005,9 +1019,21 @@ end
 
 -- A mouse press anywhere else closes an open menu and takes focus from an edit box. The client has no event for
 -- presses outside a frame, so this watches for a button going down while either is open.
+local function overMenu(menu)
+	return MouseIsOver(menu) or MouseIsOver(menu.owner)
+end
+
+-- A click in the menu of a dropdown inside a popover is a click in the popover too.
+local function overNested(menu)
+	for _, other in ipairs(menus) do
+		if other ~= menu and other:IsShown() and within(other.owner, menu) and overMenu(other) then return true end
+	end
+	return false
+end
+
 function S.ClickedAway()
 	for _, menu in ipairs(menus) do
-		if menu:IsShown() and not MouseIsOver(menu) and not MouseIsOver(menu.owner) then menu:Hide() end
+		if menu:IsShown() and not overMenu(menu) and not overNested(menu) then menu:Hide() end
 	end
 	for _, e in ipairs(inputs) do
 		if e.focused and not MouseIsOver(e.clickArea or e) then e:ClearFocus() end
@@ -1200,7 +1226,7 @@ function S.Dropdown(parent, width, onSelect)
 	end
 	b:SetScript("OnClick", function()
 		local open = menu:IsShown()
-		S.CloseMenus()
+		S.CloseMenus(b)
 		if not open then
 			-- opened on UIParent at the dropdown's scale: inside a scroll frame the menu would stay in the scroll
 			-- frame's layer, under the controls after it, and be clipped at its edge
@@ -1215,6 +1241,79 @@ function S.Dropdown(parent, width, onSelect)
 		end
 	end)
 	b:HookScript("OnHide", function() menu:Hide() end)
+	return b
+end
+
+-- A button that opens a small panel of controls, for ones a narrow window has no room to show ("Filters", "More").
+-- :Take(rows) moves controls into it, top to bottom, rows being { { control, label = text, own = bool } }: a label
+-- goes on the left, and a control fills the width unless `own` keeps its size. :Give(parent) moves them back for the
+-- caller to place and size again. Hidden controls take no room. It closes like a dropdown's menu, but a dropdown
+-- inside it can open without closing it. opts: tooltip, menuWidth (default 220).
+function S.Popover(parent, label, width, opts)
+	opts = opts or {}
+	local b = S.AddArrow(S.Button(parent, label, "secondary", width, nil, opts.tooltip))
+	local pop = CreateFrame("Frame", nil, b)
+	-- under the FULLSCREEN_DIALOG menus of the dropdowns in it
+	pop:SetFrameStrata("DIALOG")
+	pop:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
+	pop:SetWidth(opts.menuWidth or 220)
+	pop:SetClampedToScreen(true)
+	S.Frame(pop, "menu")
+	pop:EnableMouse(true)
+	pop:Hide()
+	pop.owner = b
+	S.TrackPopup(pop)
+	b.popover, b.rows, b.labels = pop, {}, {}
+
+	local function move(control, to)
+		control:SetParent(to)
+		control:SetFrameStrata(to:GetFrameStrata())
+		control:SetFrameLevel(to:GetFrameLevel() + 1)
+	end
+	function b:Take(rows)
+		self.rows = rows
+		for _, row in ipairs(rows) do move(row[1], pop) end
+	end
+	function b:Give(to)
+		pop:Hide()
+		for _, row in ipairs(self.rows) do move(row[1], to) end
+		self.rows = {}
+	end
+
+	local function place()
+		local pad = S.metrics.menuInset + S.GAP
+		local labelW, y = 0, pad
+		for _, row in ipairs(b.rows) do
+			if row.label and row[1]:IsShown() then labelW = math.max(labelW, S.TextWidth(row.label) + S.GAP) end
+		end
+		for i, row in ipairs(b.rows) do
+			local control, text = row[1], b.labels[i]
+			local shown = control:IsShown()
+			if not text then
+				text = S.Text(pop, "small", S.colors.muted)
+				b.labels[i] = text
+			end
+			text:SetText(shown and row.label or "")
+			if shown then
+				text:SetPoint("LEFT", pop, "TOPLEFT", pad, -y - S.CONTROL_H / 2)
+				control:ClearAllPoints()
+				control:SetPoint("LEFT", pop, "TOPLEFT", pad + labelW, -y - S.CONTROL_H / 2)
+				if not row.own then control:SetWidth((opts.menuWidth or 220) - 2 * pad - labelW) end
+				y = y + S.CONTROL_H + S.GAP
+			end
+		end
+		for i = #b.rows + 1, #b.labels do b.labels[i]:SetText("") end
+		pop:SetHeight(y - S.GAP + pad)
+	end
+	b:SetScript("OnClick", function()
+		local open = pop:IsShown()
+		S.CloseMenus(b)
+		if not open then
+			place()
+			pop:Show()
+		end
+	end)
+	b:HookScript("OnHide", function() pop:Hide() end)
 	return b
 end
 
@@ -3473,7 +3572,8 @@ end
 
 -- A window's title bar settings, left to right from anchor: a Theme dropdown (each skin, who made it on hover), a
 -- Size dropdown and a Snap to Pixels box. They show the saved values and set them. Returns { theme, size, snap }
--- and the last control, to place more after it.
+-- and the last control, to place more after it. controls.SetCompact(true) gathers them behind one Settings button,
+-- for a narrow window; false brings them back.
 function Settings.TitleBar(bar, anchor)
 	local controls = {}
 	local options = Settings.SkinOptions()
@@ -3516,6 +3616,32 @@ function Settings.TitleBar(bar, anchor)
 		GameTooltip:Show()
 	end)
 	controls.snap:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+	controls.more = S.Popover(bar, "Settings", 88)
+	controls.more:SetPoint("LEFT", anchor, "RIGHT", 2 * S.GAP, 0)
+	controls.more:Hide()
+	local labels = { themeLabel, sizeLabel, snapLabel }
+	function controls.SetCompact(on)
+		on = on and true or false
+		if on ~= (controls.compact or false) then
+			controls.compact = on
+			for _, label in ipairs(labels) do if on then label:Hide() else label:Show() end end
+			if on then
+				controls.more:Take({ { controls.theme, label = "Theme" }, { controls.size, label = "Size" },
+					{ controls.snap, label = "Snap to Pixels", own = true } })
+				controls.more:Show()
+			else
+				controls.more:Give(bar)
+				controls.more:Hide()
+				for control, spot in pairs({ [controls.theme] = { themeLabel, S.GAP, 96 }, [controls.size] = { sizeLabel, S.GAP, 64 },
+					[controls.snap] = { controls.size, 2 * S.GAP } }) do
+					control:ClearAllPoints()
+					control:SetPoint("LEFT", spot[1], "RIGHT", spot[2], 0)
+					if spot[3] then control:SetWidth(spot[3]) end
+				end
+			end
+		end
+	end
 	settingsBar = controls
 	paintSettingsBar()
 	return controls, snapLabel

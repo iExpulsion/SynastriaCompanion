@@ -13,15 +13,15 @@ local C = S.colors
 local T = SC.Transmog
 local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 
-local DOLL_W = 360
+-- the character's panel: its usual width, and the least that holds the wide form of its controls
+local DOLL_W, WIDE_DOLL_W = 360, 350
 local SLOT_SIZE, SLOT_GAP, ENCHANT_SIZE = 36, 4, 22
 local STRIP_H = CONTROL_H + GAP
 -- The window's size for this screen, and the Items grid: as many cells of the game's window's size as fit (12 at
 -- its usual size), stretched to fill, never fewer than 3x2 nor more than 6x4, as each one is a character model.
-local WINDOW_W, WINDOW_H, MIN_WINDOW_W = 1230, 816, 1080
--- The views right of the character get narrow controls under this width: Import and Export move to the footer, and
--- Items and Sets put their filters on one more row.
-local NARROW_VIEW = 640
+local WINDOW_W, WINDOW_H, MIN_WINDOW_W = 1230, 816, 560
+-- Sets shows its list and the chosen set side by side from this width, else one at a time
+local SETS_PAIR_W = 500
 local CELL_W, CELL_H = 160, 192
 -- the game's window's model frame in each box: 160 wide, the box's 192 less its 26 for the item button
 local STOCK_MODEL_W, STOCK_MODEL_H = 160, 166
@@ -250,14 +250,14 @@ local function createCharacter(parent, x, y, w, h, fullW)
 	p:SetPoint("TOPLEFT", x, -y)
 	p.bg = TransmogUI.Background(p, 0)
 	local model = CreateFrame("DressUpModel", "SynastriaCompanionTransmogModel", p)
-	function p.fit(areaH)
-		p:SetSize(w, areaH)
-		local spot = placeBackground(p.bg, w, areaH)
-		local modelW = math.max(spot.w, fullW or spot.w)
+	function p.fit(areaW, areaH, spanW)
+		p:SetSize(areaW, areaH)
+		local spot = placeBackground(p.bg, areaW, areaH)
+		local modelW = math.max(spot.w, spanW)
 		model:SetPoint("TOPLEFT", spot.x + (spot.w - modelW) / 2, -spot.y)
 		model:SetSize(modelW, spot.h)
 	end
-	p.fit(h)
+	p.fit(w, h, fullW)
 	model:SetFrameLevel(p:GetFrameLevel() + 2)
 	model:EnableMouse(false)
 	model:SetUnit("player")
@@ -363,7 +363,7 @@ local function newSlotButton(parent, slot, hand, size, anchor)
 		if mouse == "RightButton" then
 			if self.hand then T.SetEnchant(state.look, self.hand, T.EQUIPPED) else T.SetSlot(state.look, self.slot, T.EQUIPPED) end
 		else
-			state.slot, state.hand, state.tab = self.slot, self.hand, "items"
+			state.slot, state.hand, state.tab, state.pane = self.slot, self.hand, "items", "grid"
 			panel.items.page, panel.items.searchText = nil, nil
 			panel.items.search:SetText("")
 			PlaySound("igMainMenuOptionCheckBoxOn")
@@ -536,17 +536,14 @@ local function newCell(parent)
 	return cell
 end
 
--- Fills a view under its row of controls with a grid of cells: as many of the game's size as fit, stretched to share
--- the room. Cells are made as they're needed, and those a smaller grid leaves over hide. The page changes with the
--- number of cells, to the one with the first cell that was showing.
-local GRID_TOP = CONTROL_H + GAP
-local function fitGrid(view, width, height, make, top)
-	top = top or GRID_TOP
-	local gridH = height - top
+-- Fills a view with a grid of cells: as many of the game's size as fit, stretched to share the room. Cells are made as
+-- they're needed, and those a smaller grid leaves over hide. The page changes with the number of cells, to the one with
+-- the first cell that was showing.
+local function fitGrid(view, width, height, make)
 	local cols = math.min(MAX_COLS, math.max(MIN_COLS, math.floor((width + GAP) / (CELL_W + GAP))))
-	local rows = math.min(MAX_ROWS, math.max(MIN_ROWS, math.floor((gridH + GAP) / (CELL_H + GAP))))
+	local rows = math.min(MAX_ROWS, math.max(MIN_ROWS, math.floor((height + GAP) / (CELL_H + GAP))))
 	local cellW = (width - (cols - 1) * GAP) / cols
-	local cellH = (gridH - (rows - 1) * GAP) / rows
+	local cellH = (height - (rows - 1) * GAP) / rows
 	local count = cols * rows
 	view:SetSize(width, height)
 	if view.page and view.perPage ~= count then
@@ -561,7 +558,7 @@ local function fitGrid(view, width, height, make, top)
 			view.cells[i] = cell
 		end
 		cell.fit(cellW, cellH)
-		cell:SetPoint("TOPLEFT", ((i - 1) % cols) * (cellW + GAP), -top - math.floor((i - 1) / cols) * (cellH + GAP))
+		cell:SetPoint("TOPLEFT", ((i - 1) % cols) * (cellW + GAP), -math.floor((i - 1) / cols) * (cellH + GAP))
 	end
 	for i = count + 1, #view.cells do view.cells[i]:Hide() end
 end
@@ -592,6 +589,9 @@ local function renderItems()
 	local searchable = T.HasSearch() and not hand
 	if searchable then iv.search:Show() iv.dupes:Show() else iv.search:Hide() iv.dupes:Hide() end
 	iv.dupes.check:SetChecked(T.HasOption(T.DUPLICATES))
+	-- hiding a control gives its room to the others
+	if iv.compact and (filters or searchable) then iv.filters:Show() else iv.filters:Hide() end
+	iv.bar:Layout()
 
 	local key = table.concat({ iv.filterKey, iv.filterValue, iv.searchText or "", T.Options(), state.look }, ":")
 	if key ~= iv.choicesKey then
@@ -841,10 +841,14 @@ local function putOn()
 	TransmogUI.Refresh()
 end
 
--- The chosen set's pieces, one row per slot.
+-- The chosen set's pieces, one row per slot. Without room for both, the list gives way to it until Sets goes back.
 local function renderDetail()
-	local dv = panel.sets.detail
+	local sv = panel.sets
+	local dv = sv.detail
 	local version = panel.chosen
+	local detail = not sv.single or (version ~= nil and sv.opened)
+	if detail then dv:Show() else dv:Hide() end
+	if sv.single and detail then sv.table.frame:Hide() else sv.table.frame:Show() end
 	if version then dv.none:Hide() dv.content:Show() else dv.none:Show() dv.content:Hide() end
 	if version then
 		dv.title:SetText(version.name)
@@ -1022,11 +1026,22 @@ local function renderTop()
 	panel.activate:SetLabel(T.Active() == look and "Deactivate" or "Activate")
 end
 
+-- The footer has the look's status under the character and the selected slot's pick under the grid. One pane at a time
+-- shows its own, and a message takes the whole width.
 local function renderStatus(tab)
 	local look = state.look
 	local active = T.Active() == look
 	local bad = #T.Unusable(look)
 	local message = panel.message and GetTime() < panel.message.untilTime and panel.message.text
+	local small = panel.class == "small"
+	local showPick = not message and not (small and state.pane ~= "grid")
+	if showPick then panel.title:Show() panel.pick:Show() else panel.title:Hide() panel.pick:Hide() end
+	if message or not (small and showPick) then panel.status:Show() else panel.status:Hide() end
+	if showPick and not small then
+		panel.status:SetPoint("RIGHT", panel, "BOTTOMLEFT", panel.rightX - GAP, PAD + CONTROL_H / 2)
+	else
+		panel.status:SetPoint("RIGHT", panel.useEquipped, "LEFT", -GAP, 0)
+	end
 	local count
 	if tab == "items" then
 		count = S.Count(panel.items.count or 0, state.hand and "Enchant Visual" or "Appearance")
@@ -1035,28 +1050,38 @@ local function renderStatus(tab)
 	else
 		count = S.Count(#T.SavedLooks(), "Saved Look")
 	end
-	panel.status:SetText(message or bad > 0 and S.Hex(C.bad, S.Count(bad, "Slot") .. " Won't Apply: Not Attuned or Acquired")
+	panel.status:SetText(message or bad > 0 and S.Hex(C.bad, S.Count(bad, "Slot") .. " Won't Apply"
+			.. (panel.class == "large" and ": Not Attuned or Acquired" or ""))
 		or (active and S.Hex(C.good, "Active Look") or S.Hex(C.muted, T.Active() == 0 and "No Look Active" or "Not Active"))
-		.. S.Hex(C.muted, "   |   " .. count))
+		.. (small and "" or S.Hex(C.muted, "   |   " .. count)))
 end
 
 function TransmogUI.Refresh()
 	panel.pending = nil
 	local tab = (state.tab == "sets" or state.tab == "saved") and state.tab or "items"
+	-- a small window shows the character or the grid with its tabs, the rest both
+	local small = panel.class == "small"
+	local grid, character = not small or state.pane == "grid", not small or state.pane ~= "grid"
 	local items = tab == "items"
 	-- The Items cells' sideways facing (Custom_SetDressupFacing) reaches other models too, so it's cleared on the way
 	-- out, as the game's window clears it when its grid hides; the cells and cards then dress again.
-	if panel.shownTab == "items" and not items then
+	if panel.shownTab == "items" and not (items and grid) then
 		if Custom_ClearDressupFacing then Custom_ClearDressupFacing() end
 		panel.items.cellsKey = nil
 		for _, card in ipairs(panel.saved.cells) do card.key = nil end
 	end
-	panel.shownTab = tab
+	panel.shownTab = grid and tab or nil
 	for key, button in pairs({ items = panel.itemsTab, sets = panel.setsTab, saved = panel.savedTab }) do
 		button:SetKind(key == tab and "selected" or "secondary")
+		if grid then button:Show() else button:Hide() end
 	end
 	for key, view in pairs({ items = panel.items, sets = panel.sets, saved = panel.saved }) do
-		if key == tab then view:Show() else view:Hide() end
+		if grid and key == tab then view:Show() else view:Hide() end
+	end
+	if character then panel.doll:Show() else panel.doll:Hide() end
+	for key, button in pairs({ character = panel.characterPane, grid = panel.gridPane }) do
+		button:SetKind((key == "grid") == (state.pane == "grid") and "selected" or "secondary")
+		if small then button:Show() else button:Hide() end
 	end
 	panel.title:SetText(items and selectionLabel() or tab == "sets" and "Item Sets" or "Saved Looks")
 	panel.pick:SetText("")
@@ -1068,12 +1093,12 @@ function TransmogUI.Refresh()
 			panel.pick:SetText(text)
 			panel.pick:SetTextColor(unpack(color))
 		end
-		if items then
+		if grid and items then
 			renderItems()
-		elseif tab == "sets" then
+		elseif grid and tab == "sets" then
 			renderSets()
 			renderDetail()
-		else
+		elseif grid then
 			renderSaved()
 		end
 		renderStatus(tab)
@@ -1119,21 +1144,60 @@ local function option(flag)
 	end
 end
 
-local function createTop(width)
+-- The page arrows of a grid; view.placePaging(row) puts them at the right end of a row.
+local PAGING_W = 2 * 28 + PAGE_TEXT_W + 2 * GAP
+local function addPaging(view)
+	local function turn(by)
+		return function()
+			view.page = (view.page or 1) + by
+			TransmogUI.Refresh()
+		end
+	end
+	view.next = S.Button(view, ">", "secondary", 28, turn(1), "Next page.")
+	view.pageText = S.Text(view, "small", C.muted)
+	view.pageText:SetWidth(PAGE_TEXT_W)
+	view.pageText:SetJustifyH("CENTER")
+	view.pageText:SetPoint("RIGHT", view.next, "LEFT", -GAP, 0)
+	view.prev = S.Button(view, "<", "secondary", 28, turn(-1), "Previous page.")
+	view.prev:SetPoint("RIGHT", view.pageText, "LEFT", -GAP, 0)
+	view:EnableMouseWheel(true)
+	view:SetScript("OnMouseWheel", function(_, delta) turn(-delta)() end)
+	function view.placePaging(row) view.next:SetPoint("RIGHT", row, "RIGHT", 0, 0) end
+end
+
+-- Has a view's controls in one row when there's room, or its filters behind a Filters button. `rows` are the filters,
+-- as S.Popover takes them; `wide` and `compact` the rows' S.Flex.
+local function addFilters(view, rows, wide, compact)
+	view.filters = S.Popover(view, "Filters", 84, { tooltip = "What the list shows." })
+	view.filters:Hide()
+	compact:Add(view.filters, { size = 84 })
+	view.bar, view.compact = wide, false
+	function view.setCompact(on)
+		if on ~= view.compact then
+			view.compact = on
+			view.bar = on and compact or wide
+			if on then
+				view.filters:Take(rows)
+				view.filters:Show()
+			else
+				view.filters:Give(view)
+				view.filters:Hide()
+			end
+		end
+	end
+end
+
+local function createTop()
 	local label = S.Text(panel, "small", C.muted)
 	label:SetPoint("TOPLEFT", PAD, -PAD - 5)
 	label:SetText("Look")
-	-- the look picker and its name fill the width of the character panel under them
-	local room = DOLL_W - LOOK_LABEL_W - GAP
-	local looksW = math.floor(room * 0.55)
-	panel.looks = S.Dropdown(panel, looksW, function(look)
+	panel.looks = S.Dropdown(panel, 160, function(look)
 		state.look = look
 		state.chars[UnitGUID("player")].look = look
 		TransmogUI.Refresh()
 	end)
 	panel.looks:SetPoint("TOPLEFT", PAD + LOOK_LABEL_W, -PAD)
-	panel.name = S.Input(panel, "SynastriaCompanionTransmogName", room - looksW, "Look Name", T.NAME_MAX)
-	panel.name:SetPoint("LEFT", panel.looks, "RIGHT", GAP, 0)
+	panel.name = S.Input(panel, "SynastriaCompanionTransmogName", 140, "Look Name", T.NAME_MAX)
 	panel.name:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	panel.name:HookScript("OnEditFocusLost", function(self)
 		if state then self:SetText(T.Rename(state.look, self:GetText())) end
@@ -1145,21 +1209,57 @@ local function createTop(width)
 	end, "Wear this look, or turn transmog off while it's the active one.")
 	panel.activate:SetPoint("TOPRIGHT", -PAD, -PAD)
 	panel.export = S.Button(panel, "Export", "secondary", 70, function()
+		S.CloseMenus()
 		SC.TextDialog.ShowExport("Export Look", "This look's appearances. Copy it with Ctrl+C.", T.Export(state.look) or "")
 	end, "Copy this look as text to share it or keep it.")
 	panel.import = S.Button(panel, "Import", "secondary", 70, function()
 		local look = state.look
+		S.CloseMenus()
 		SC.TextDialog.AskImport("Import Look", "Replaces " .. T.Name(look) .. " with the pasted look.", function(text)
 			if T.Import(look, text) then flash(S.Hex(C.good, "Imported")) else flash(S.Hex(C.bad, "The Game Couldn't Read That")) end
 			TransmogUI.Refresh()
 		end)
 	end, "Paste a shared look into this one.")
-	panel.import:SetPoint("RIGHT", panel.export, "LEFT", -GAP, 0)
+	panel.more = S.Popover(panel, "More", 70, { menuWidth = 180, tooltip = "Import or export this look." })
+	panel.more:SetPoint("RIGHT", panel.activate, "LEFT", -GAP, 0)
+	panel.more:Hide()
 end
 
-local function createDoll(top, height)
+-- Large has everything in the row, medium puts Import and Export under More, and small the look's name too.
+local function fitTop(width, class)
+	if class ~= panel.topClass then
+		panel.topClass = class
+		panel.more:Give(panel)
+		if class == "large" then
+			panel.more:Hide()
+			panel.export:ClearAllPoints()
+			panel.export:SetPoint("RIGHT", panel.activate, "LEFT", -GAP, 0)
+			panel.export:SetWidth(70)
+			panel.import:ClearAllPoints()
+			panel.import:SetPoint("RIGHT", panel.export, "LEFT", -GAP, 0)
+			panel.import:SetWidth(70)
+		else
+			local rows = { { panel.import }, { panel.export } }
+			if class == "small" then table.insert(rows, 1, { panel.name }) end
+			panel.more:Take(rows)
+			panel.more:Show()
+		end
+	end
+	local room = width - 2 * PAD - LOOK_LABEL_W - 96 - 70 - 2 * GAP
+	if class == "small" then
+		panel.looks:SetWidth(room)
+	else
+		room = math.min(DOLL_W - LOOK_LABEL_W, room) - GAP
+		local looksW = math.floor(room * 0.55)
+		panel.looks:SetWidth(looksW)
+		panel.name:ClearAllPoints()
+		panel.name:SetPoint("LEFT", panel.looks, "RIGHT", GAP, 0)
+		panel.name:SetWidth(room - looksW)
+	end
+end
+
+local function createDoll(height)
 	local doll = CreateFrame("Frame", nil, panel)
-	doll:SetPoint("TOPLEFT", PAD, -top)
 	doll:SetSize(DOLL_W, height)
 	S.Well(doll)
 	local wi = 1 + S.metrics.wellInset
@@ -1169,10 +1269,6 @@ local function createDoll(top, height)
 	local below = weaponBottom + SLOT_SIZE + GAP
 	local areaX = edge + SLOT_SIZE + GAP
 	local area = createCharacter(doll, areaX, wi, DOLL_W - 2 * areaX, height - below - wi, DOLL_W - 2 * wi)
-	function doll.fit(h)
-		doll:SetHeight(h)
-		area.fit(h - below - wi)
-	end
 	panel.preview = area
 	panel.slotButtons = {}
 	local function add(b) panel.slotButtons[#panel.slotButtons + 1] = b return b end
@@ -1187,7 +1283,7 @@ local function createDoll(top, height)
 	local rowW = #WEAPON_SLOTS * SLOT_SIZE + (#WEAPON_SLOTS - 1) * (SLOT_GAP * 3)
 	for i, slot in ipairs(WEAPON_SLOTS) do
 		local b = add(newSlotButton(doll, slot, nil, SLOT_SIZE, "ANCHOR_LEFT"))
-		b:SetPoint("BOTTOMLEFT", (DOLL_W - rowW) / 2 + (i - 1) * (SLOT_SIZE + SLOT_GAP * 3), weaponBottom)
+		b:SetPoint("BOTTOMLEFT", doll, "BOTTOM", -rowW / 2 + (i - 1) * (SLOT_SIZE + SLOT_GAP * 3), weaponBottom)
 		local hand = T.SLOTS[slot].enchant
 		if hand then
 			local e = add(newSlotButton(doll, slot, hand, ENCHANT_SIZE, "ANCHOR_LEFT"))
@@ -1203,7 +1299,7 @@ local function createDoll(top, height)
 	specLabel:SetPoint("TOP", 0, -4)
 	specLabel:SetText("Auto Activate on Spec")
 	panel.specs = {}
-	local checks, specsW = {}, 0
+	local checks = {}
 	for spec = 1, T.SPECS do
 		local row = labeledCheck(specs, tostring(spec), ("Activate this look when you switch to spec %d."):format(spec),
 			function(on)
@@ -1211,16 +1307,25 @@ local function createDoll(top, height)
 				TransmogUI.Refresh()
 			end)
 		checks[spec] = row
-		specsW = specsW + row.w + (spec > 1 and 6 or 0)
 		panel.specs[spec] = row.check
 	end
 	panel.specBar, panel.specRows = specs, checks
-	local x = -specsW / 2
-	for _, row in ipairs(checks) do
-		row:SetPoint("TOPLEFT", specs, "TOP", x, -18)
-		x = x + row.w + 6
+	-- one line of checks, or two in a narrow panel
+	local function placeSpecs(lines)
+		local perLine, widest = math.ceil(#checks / lines), 140
+		for line = 1, lines do
+			local first, last = (line - 1) * perLine + 1, math.min(#checks, line * perLine)
+			local lineW = (last - first) * 6
+			for i = first, last do lineW = lineW + checks[i].w end
+			local x = -lineW / 2
+			for i = first, last do
+				checks[i]:SetPoint("TOPLEFT", specs, "TOP", x, -18 - (line - 1) * CONTROL_H)
+				x = x + checks[i].w + 6
+			end
+			widest = math.max(widest, lineW)
+		end
+		specs:SetSize(widest + 2 * GAP, 18 + lines * CONTROL_H + 4)
 	end
-	specs:SetSize(math.max(specsW, 140) + 2 * GAP, 18 + CONTROL_H + 4)
 	specs:SetPoint("TOP", doll, "TOP", 0, -edge)
 	S.Solid(specs, "BACKGROUND", { 0, 0, 0, 0.45 }):SetAllPoints()
 
@@ -1236,34 +1341,32 @@ local function createDoll(top, height)
 	local hint = S.Text(strip, "small", C.muted)
 	hint:SetPoint("RIGHT", strip, "RIGHT", -GAP, 0)
 	hint:SetText("Drag to Rotate")
+	function doll.fit(w, h)
+		doll:SetSize(w, h)
+		area.fit(w - 2 * areaX, h - below - wi, w - 2 * wi)
+		local wide = w >= WIDE_DOLL_W
+		if wide ~= doll.wide then
+			doll.wide = wide
+			placeSpecs(wide and 1 or 2)
+			if wide then hint:Show() else hint:Hide() end
+		end
+	end
+	doll.fit(DOLL_W, height)
 	return doll
 end
 
-local function createItems(width, height)
+-- Each view's controls sit on the panel's row of tabs (panel.tools), and the view under it is all grid or list.
+-- view.fit(width, height, class) sizes it, and view.fitBar(row, width, class) its controls.
+local function createItems()
 	local iv = CreateFrame("Frame", nil, panel)
 	iv.filter = S.Dropdown(iv, 130, function(value)
 		iv.filterValue = value or 0
 		TransmogUI.Refresh()
 	end)
 
-	-- one row: the type filter, the search filling what's left, Show Duplicates, and the page arrows. A narrow view
-	-- has the search on a row of its own above the others.
-	iv.next = S.Button(iv, ">", "secondary", 28, function()
-		iv.page = (iv.page or 1) + 1
-		TransmogUI.Refresh()
-	end, "Next page.")
-	iv.pageText = S.Text(iv, "small", C.muted)
-	iv.pageText:SetWidth(PAGE_TEXT_W)
-	iv.pageText:SetJustifyH("CENTER")
-	iv.pageText:SetPoint("RIGHT", iv.next, "LEFT", -GAP, 0)
-	iv.prev = S.Button(iv, "<", "secondary", 28, function()
-		iv.page = (iv.page or 1) - 1
-		TransmogUI.Refresh()
-	end, "Previous page.")
-	iv.prev:SetPoint("RIGHT", iv.pageText, "LEFT", -GAP, 0)
+	addPaging(iv)
 	iv.dupes = labeledCheck(iv, "Show Duplicates", "Also list items that look like one already listed. Searches always show them.",
 		option(T.DUPLICATES))
-	iv.dupes:SetPoint("RIGHT", iv.prev, "LEFT", -PAD, 0)
 	iv.search = S.Input(iv, "SynastriaCompanionTransmogSearch", 200, "Search Appearances", 63)
 	iv.search:HookScript("OnTextChanged", function(self, user)
 		if user then
@@ -1275,36 +1378,26 @@ local function createItems(width, height)
 
 	iv.cells = {}
 	iv.empty = S.Text(iv, "normal", C.muted)
-	function iv.fit(w, h)
-		local narrow = w < NARROW_VIEW
-		local rowY = narrow and GRID_TOP or 0
-		if iv.narrow ~= narrow then
-			iv.narrow = narrow
-			iv.filter:SetPoint("TOPLEFT", 0, -rowY)
-			iv.next:SetPoint("TOPRIGHT", 0, -rowY)
-			iv.search:ClearAllPoints()
-			if narrow then
-				iv.search:SetPoint("TOPLEFT", 0, 0)
-				iv.search:SetPoint("TOPRIGHT", 0, 0)
-			else
-				iv.search:SetPoint("LEFT", iv.filter, "RIGHT", GAP, 0)
-				iv.search:SetPoint("RIGHT", iv.dupes, "LEFT", -PAD, 0)
-			end
-			iv.empty:SetPoint("TOP", 0, -rowY - GRID_TOP - 60)
-		end
-		fitGrid(iv, w, h, newCell, rowY + GRID_TOP)
+	iv.empty:SetPoint("TOP", 0, -60)
+	local wide, compact = S.Flex(), S.Flex()
+	wide:Add(iv.filter, { size = 130 })
+	wide:Add(iv.search, { share = 1 })
+	wide:Add(iv.dupes, { size = iv.dupes.w })
+	compact:Add(iv.search, { share = 1 })
+	addFilters(iv, { { iv.filter, label = "Type" }, { iv.dupes, own = true } }, wide, compact)
+	-- the page arrows end the row, or in a small window the one above it
+	function iv.fitBar(row, w, class)
+		iv.setCompact(class ~= "large")
+		iv.placePaging(class == "small" and panel.paneRow or row)
+		iv.bar:Place(row, class == "small" and w or w - PAGING_W - PAD, CONTROL_H)
 	end
-	iv.fit(width, height)
-	iv:EnableMouseWheel(true)
-	iv:SetScript("OnMouseWheel", function(_, delta)
-		iv.page = (iv.page or 1) - delta
-		TransmogUI.Refresh()
-	end)
+	function iv.fit(w, h) fitGrid(iv, w, h, newCell) end
 	return iv
 end
 
 -- The chosen set's pieces: a check, icon, slot and name for each, and Put On Selected at the bottom.
 local DETAIL_ROW_H = 28
+local SET_DETAIL_W, NARROW_DETAIL_W = 280, 240
 local function createDetail(sv, width, height)
 	local dv = CreateFrame("Frame", nil, sv)
 	dv:SetPoint("TOPRIGHT")
@@ -1370,11 +1463,18 @@ local function createDetail(sv, width, height)
 	end
 	dv.putOn = S.Button(dv.content, "Put On Selected", "primary", width - 2 * PAD, function() putOn() end,
 		"Put the checked pieces on this look. Other slots keep what they have.")
-	dv.putOn:SetPoint("BOTTOMLEFT", PAD, PAD)
+	dv.putOn:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	dv.back = S.Button(dv.content, "< Sets", "secondary", 70, function()
+		sv.opened, sv.keepScroll = nil, true
+		TransmogUI.Refresh()
+	end, "Back to the list of sets.")
+	dv.back:SetPoint("BOTTOMLEFT", PAD, PAD)
 	-- a narrow one leaves out the slots, which the items' tooltips name, for the items' names
-	function dv.fit(w, h, narrow)
+	function dv.fit(w, h, back)
+		local narrow = w < SET_DETAIL_W
 		dv:SetSize(w, h)
-		dv.putOn:SetWidth(w - 2 * PAD)
+		if back then dv.back:Show() else dv.back:Hide() end
+		dv.putOn:SetWidth(w - 2 * PAD - (back and 70 + GAP or 0))
 		for _, row in ipairs(dv.rows) do
 			row:SetWidth(w - 2 * PAD)
 			if narrow then row.slotText:Hide() else row.slotText:Show() end
@@ -1385,32 +1485,28 @@ local function createDetail(sv, width, height)
 	return dv
 end
 
-local SET_DETAIL_W, NARROW_DETAIL_W = 280, 240
-
 local function createSets(width, height)
 	local sv = CreateFrame("Frame", nil, panel)
-	sv:SetSize(width, height)
 	local listW = width - SET_DETAIL_W - GAP
 	sv.detail = createDetail(sv, SET_DETAIL_W, height)
-	-- the search on a row of its own across the list, then the filters, the class one taking the spare width; a narrow
-	-- view gives the class a row of its own too
-	sv.search = S.Input(sv, "SynastriaCompanionTransmogSetSearch", listW, "Search Sets", 40)
-	sv.search:SetPoint("TOPLEFT", 0, 0)
+	-- searching and filtering go back to the list where it takes turns with the chosen set
+	sv.search = S.Input(sv, "SynastriaCompanionTransmogSetSearch", 200, "Search Sets", 40)
 	sv.search:HookScript("OnTextChanged", function(self, user)
 		if user then
+			sv.opened = nil
 			state.setSearch = self:GetText()
 			panel.pending = GetTime() + SEARCH_DELAY
 		end
 	end)
 	sv.search:SetScript("OnEnterPressed", sv.search.ClearFocus)
-	local ARMOR_W, KIND_W = 100, 120
-	sv.class = S.Dropdown(sv, listW - ARMOR_W - KIND_W - 2 * GAP, function(value)
+	sv.class = S.Dropdown(sv, 110, function(value)
+		sv.opened = nil
 		state.setClass = value
 		TransmogUI.Refresh()
 	end)
 	sv.class:SetOptions({ { value = "mine", text = "Your Class" }, { value = "all", text = "All Classes" } })
-	sv.class:SetPoint("TOPLEFT", 0, -(CONTROL_H + GAP))
-	sv.armor = S.Dropdown(sv, ARMOR_W, function(value)
+	sv.armor = S.Dropdown(sv, 100, function(value)
+		sv.opened = nil
 		state.setArmor = value
 		state.chars[UnitGUID("player")].setArmor = value
 		TransmogUI.Refresh()
@@ -1418,15 +1514,25 @@ local function createSets(width, height)
 	local armors = { { value = 0, text = "Any Armor" } }
 	for id = 1, 4 do armors[#armors + 1] = { value = id, text = T.ARMOR_TYPES[id] } end
 	sv.armor:SetOptions(armors)
-	sv.kind = S.Dropdown(sv, KIND_W, function(value)
+	sv.kind = S.Dropdown(sv, 120, function(value)
+		sv.opened = nil
 		state.setKind = value
 		TransmogUI.Refresh()
 	end)
 	sv.kind:SetOptions(SET_KINDS)
-	sv.kind:SetPoint("LEFT", sv.armor, "RIGHT", GAP, 0)
+	local wide, compact = S.Flex(), S.Flex()
+	wide:Add(sv.search, { share = 1 })
+	wide:Add(sv.class, { size = 110 })
+	wide:Add(sv.armor, { size = 100 })
+	wide:Add(sv.kind, { size = 120 })
+	compact:Add(sv.search, { share = 1 })
+	addFilters(sv, { { sv.class, label = "Class" }, { sv.armor, label = "Armor" }, { sv.kind, label = "Kind" } }, wide, compact)
+	function sv.fitBar(row, w, class)
+		sv.setCompact(class ~= "large")
+		sv.bar:Place(row, w, CONTROL_H)
+	end
 
-	local top = 2 * (CONTROL_H + GAP)
-	sv.table = SC.Table.New(sv, "SynastriaCompanionTransmogSets", listW, height - top, {
+	sv.table = SC.Table.New(sv, "SynastriaCompanionTransmogSets", listW, height, {
 		columns = {
 			{ key = "name", label = "Set", width = 160, stretch = true },
 			{ key = "level", label = "Level", width = 56, defaultDesc = true,
@@ -1437,17 +1543,22 @@ local function createSets(width, height)
 		rowH = ROW_H,
 		cell = setCell,
 		tooltip = setTooltip,
-		-- a set with versions opens (choosing its best one); a version, or a set without any, is chosen
+		-- a set with versions opens (choosing its best one, unless that would take the list away); a version, or a set
+		-- without any, is chosen
 		isSelected = function(row)
 			local chosen = panel.chosen
 			return chosen ~= nil and (row.set == chosen or (not row.child and not row.open and chosen.base == row.set))
 		end,
 		onClick = function(row)
-			if row.recolored and not row.child then
+			local versions = row.recolored and not row.child
+			if versions then
 				state.setOpen[row.set.name] = not row.open or nil
 				sv.keepScroll = true
 			end
-			choose(row.shows)
+			if not (versions and sv.single) then
+				choose(row.shows)
+				sv.opened = true
+			end
 			TransmogUI.Refresh()
 		end,
 		onSort = function(key, desc)
@@ -1456,7 +1567,7 @@ local function createSets(width, height)
 			TransmogUI.Refresh()
 		end,
 	})
-	sv.table.frame:SetPoint("TOPLEFT", 0, -top)
+	sv.table.frame:SetPoint("TOPLEFT", 0, 0)
 	sv.table:SetSort(state.setSort or "name", state.setDesc)
 	-- a taller table makes more rows, so new ones are hooked as they come
 	local hooked = 0
@@ -1468,26 +1579,13 @@ local function createSets(width, height)
 	end
 	hookRows()
 	function sv.fit(w, h)
-		local narrow = w < NARROW_VIEW
-		local detailW = narrow and NARROW_DETAIL_W or SET_DETAIL_W
-		listW = w - detailW - GAP
-		top = (narrow and 3 or 2) * (CONTROL_H + GAP)
+		sv.single = w < SETS_PAIR_W
+		local detailW = sv.single and w or w < 640 and NARROW_DETAIL_W or SET_DETAIL_W
 		sv:SetSize(w, h)
-		sv.detail.fit(detailW, h, narrow)
-		sv.search:SetWidth(listW)
-		sv.class:SetWidth(narrow and listW or listW - ARMOR_W - KIND_W - 2 * GAP)
-		sv.armor:ClearAllPoints()
-		if narrow then
-			sv.armor:SetPoint("TOPLEFT", sv.class, "BOTTOMLEFT", 0, -GAP)
-		else
-			sv.armor:SetPoint("LEFT", sv.class, "RIGHT", GAP, 0)
-		end
-		sv.kind:SetWidth(narrow and listW - ARMOR_W - GAP or KIND_W)
-		sv.table.frame:SetPoint("TOPLEFT", 0, -top)
-		sv.table:SetSize(listW, h - top)
+		sv.detail.fit(detailW, h, sv.single)
+		sv.table:SetSize(sv.single and w or w - detailW - GAP, h)
 		hookRows()
 	end
-	sv.fit(width, height)
 	sv:Hide()
 	return sv
 end
@@ -1546,43 +1644,29 @@ local function newSavedCard(parent)
 	return card
 end
 
--- One row to name and save the look, with the page arrows, then the cards, as many as fit, like the Items grid.
-local SAVE_W = 120
-
-local function createSaved(width, height)
+-- The controls name and save the look; the cards are as many as fit, like the Items grid.
+local function createSaved()
 	local sv = CreateFrame("Frame", nil, panel)
-	sv.next = S.Button(sv, ">", "secondary", 28, function()
-		sv.page = (sv.page or 1) + 1
-		TransmogUI.Refresh()
-	end, "Next page.")
-	sv.next:SetPoint("TOPRIGHT", 0, 0)
-	sv.pageText = S.Text(sv, "small", C.muted)
-	sv.pageText:SetWidth(PAGE_TEXT_W)
-	sv.pageText:SetJustifyH("CENTER")
-	sv.pageText:SetPoint("RIGHT", sv.next, "LEFT", -GAP, 0)
-	sv.prev = S.Button(sv, "<", "secondary", 28, function()
-		sv.page = (sv.page or 1) - 1
-		TransmogUI.Refresh()
-	end, "Previous page.")
-	sv.prev:SetPoint("RIGHT", sv.pageText, "LEFT", -GAP, 0)
-	sv.save = S.Button(sv, "Save This Look", "primary", SAVE_W, saveLook,
+	addPaging(sv)
+	sv.save = S.Button(sv, "Save This Look", "primary", 120, saveLook,
 		"Save this look for every character under the name beside it, or the look's own. Replaces a saved look of that name.")
-	sv.save:SetPoint("RIGHT", sv.prev, "LEFT", -PAD, 0)
 	sv.name = S.Input(sv, "SynastriaCompanionTransmogSaveName", 200, "Name to Save It As", T.SAVED_NAME_MAX)
-	sv.name:SetPoint("TOPLEFT", 0, 0)
-	sv.name:SetPoint("RIGHT", sv.save, "LEFT", -GAP, 0)
 	sv.name:SetScript("OnEnterPressed", saveLook)
+	sv.bar = S.Flex()
+	sv.bar:Add(sv.name, { share = 1 })
+	sv.bar:Add(sv.save)
+	function sv.fitBar(row, w, class)
+		local small = class == "small"
+		sv.save:SetText(small and "Save" or "Save This Look")
+		sv.save:SetWidth(small and 60 or 120)
+		sv.placePaging(small and panel.paneRow or row)
+		sv.bar:Place(row, small and w or w - PAGING_W - PAD, CONTROL_H)
+	end
 
 	sv.cells = {}
 	function sv.fit(w, h) fitGrid(sv, w, h, newSavedCard) end
-	sv.fit(width, height)
 	sv.empty = S.Text(sv, "normal", C.muted)
-	sv.empty:SetPoint("TOP", 0, -GRID_TOP - 60)
-	sv:EnableMouseWheel(true)
-	sv:SetScript("OnMouseWheel", function(_, delta)
-		sv.page = (sv.page or 1) - delta
-		TransmogUI.Refresh()
-	end)
+	sv.empty:SetPoint("TOP", 0, -60)
 	sv:Hide()
 	return sv
 end
@@ -1603,6 +1687,8 @@ StaticPopupDialogs.SYNASTRIA_COMPANION_TRANSMOG_RESET = {
 local function createFooter()
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
+	panel.status:SetJustifyH("LEFT")
+	panel.status:SetWordWrap(false)
 	panel.reset = S.Button(panel, "Reset", "danger", 70, function()
 		local popup = StaticPopup_Show("SYNASTRIA_COMPANION_TRANSMOG_RESET", T.Name(state.look))
 		if popup then popup.data = state.look end
@@ -1613,6 +1699,79 @@ local function createFooter()
 		TransmogUI.Refresh()
 	end, "Set every slot to the item you have equipped there.")
 	panel.useEquipped:SetPoint("RIGHT", panel.reset, "LEFT", -GAP, 0)
+	-- the selected slot, and what it's set to now, which may not be on the page shown
+	panel.title = S.Text(panel, "normal", C.heading)
+	panel.pick = S.Text(panel, "small")
+	panel.pick:SetPoint("LEFT", panel.title, "RIGHT", GAP, 0)
+	panel.pick:SetPoint("RIGHT", panel.useEquipped, "LEFT", -GAP, 0)
+	panel.pick:SetJustifyH("LEFT")
+	panel.pick:SetWordWrap(false)
+end
+
+-- A small window's switch between its two panes; the grid's page arrows share its row.
+local function createPanes()
+	panel.paneRow = CreateFrame("Frame", nil, panel)
+	local function button(label, pane, tooltip)
+		return S.Button(panel, label, "secondary", 96, function()
+			state.pane = pane
+			TransmogUI.Refresh()
+		end, tooltip)
+	end
+	panel.characterPane = button("Character", "character", "Your character and its slots.")
+	panel.characterPane:SetPoint("LEFT", panel.paneRow, "LEFT", 0, 0)
+	panel.gridPane = button("Appearances", "grid", "What the selected slot can look like, item sets and saved looks.")
+	panel.gridPane:SetPoint("LEFT", panel.characterPane, "RIGHT", -1, 0)
+end
+
+local function createTabs()
+	local function button(label, tab, tooltip)
+		return S.Button(panel, label, "secondary", TAB_W, function()
+			state.tab = tab
+			if tab == "sets" then panel.sets.search:SetText(state.setSearch or "") end
+			TransmogUI.Refresh()
+		end, tooltip)
+	end
+	panel.tools = CreateFrame("Frame", nil, panel)
+	panel.itemsTab = button("Items", "items", "Pick an appearance for the selected slot.")
+	panel.setsTab = button("Sets", "sets", "Browse item sets and put one on this look.")
+	panel.setsTab:SetPoint("LEFT", panel.itemsTab, "RIGHT", -1, 0)
+	panel.savedTab = button("Saved", "saved", "Looks you've saved for every character on your account.")
+	panel.savedTab:SetPoint("LEFT", panel.setsTab, "RIGHT", -1, 0)
+end
+
+-- Places everything for a size. Large and medium: the look's row, a row of tabs and the view's controls, then the
+-- character beside the view. Small: the look's row, the switch between the panes, then the character, or the tabs' row
+-- and the view.
+local BAR_H = CONTROL_H + GAP
+local function fitPanel(w, h)
+	local class = SC.Window.WidthClass(w)
+	local small, inner = class == "small", w - 2 * PAD
+	local footerH = PAD + CONTROL_H + PAD
+	local toolsY = PAD + (small and 2 or 1) * BAR_H
+	local viewY = toolsY + BAR_H
+	local dollW = small and inner or math.min(DOLL_W, math.floor(inner * 0.4))
+	local dollY = small and toolsY or viewY
+	S.CloseMenus()
+	panel.class = class
+	panel.rightX = small and PAD or PAD + dollW + GAP
+	fitTop(w, class)
+	panel.paneRow:SetPoint("TOPLEFT", PAD, -PAD - BAR_H)
+	panel.paneRow:SetSize(inner, CONTROL_H)
+	panel.doll:SetPoint("TOPLEFT", PAD, -dollY)
+	panel.doll.fit(dollW, h - dollY - footerH)
+	panel.title:SetPoint("LEFT", panel, "BOTTOMLEFT", panel.rightX, PAD + CONTROL_H / 2)
+
+	local tabW = small and 56 or TAB_W
+	local tabsW = 3 * tabW - 2 + PAD
+	for _, tab in ipairs({ panel.itemsTab, panel.setsTab, panel.savedTab }) do tab:SetWidth(tabW) end
+	panel.itemsTab:SetPoint("TOPLEFT", PAD, -toolsY)
+	panel.tools:SetPoint("TOPLEFT", PAD + tabsW, -toolsY)
+	panel.tools:SetSize(inner - tabsW, CONTROL_H)
+	for _, view in ipairs({ panel.items, panel.sets, panel.saved }) do
+		view:SetPoint("TOPLEFT", panel.rightX, -viewY)
+		view.fitBar(panel.tools, inner - tabsW, class)
+		view.fit(small and inner or inner - dollW - GAP, h - viewY - footerH)
+	end
 end
 
 local function create(parent, width, height)
@@ -1632,64 +1791,20 @@ local function create(parent, width, height)
 	panel = CreateFrame("Frame", nil, parent)
 	panel:SetSize(width, height)
 
-	createTop(width)
-	local top = PAD + CONTROL_H + GAP
-	local footerH = PAD + CONTROL_H + PAD
-	local bodyH = height - top - footerH
-	local doll = createDoll(top, bodyH)
-
-	local rightX = PAD + DOLL_W + GAP
-	local rightW = width - rightX - PAD
-	panel.itemsTab = S.Button(panel, "Items", "selected", TAB_W, function()
-		state.tab = "items"
-		TransmogUI.Refresh()
-	end, "Pick an appearance for the selected slot.")
-	-- the tabs, the slot's name and its current pick share the top bar, over the grid
-	panel.itemsTab:SetPoint("TOPLEFT", rightX, -PAD)
-	panel.setsTab = S.Button(panel, "Sets", "secondary", TAB_W, function()
-		state.tab = "sets"
-		panel.sets.search:SetText(state.setSearch or "")
-		TransmogUI.Refresh()
-	end, "Browse item sets and put one on this look.")
-	panel.setsTab:SetPoint("LEFT", panel.itemsTab, "RIGHT", -1, 0)
-	panel.savedTab = S.Button(panel, "Saved", "secondary", TAB_W, function()
-		state.tab = "saved"
-		TransmogUI.Refresh()
-	end, "Looks you've saved for every character on your account.")
-	panel.savedTab:SetPoint("LEFT", panel.setsTab, "RIGHT", -1, 0)
-	panel.title = S.Text(panel, "normal", C.heading)
-	panel.title:SetPoint("LEFT", panel.savedTab, "RIGHT", PAD, 0)
-	-- what the selected slot is set to now, which may not be on the page shown
-	panel.pick = S.Text(panel, "small")
-	panel.pick:SetPoint("LEFT", panel.title, "RIGHT", GAP, 0)
-	panel.pick:SetJustifyH("LEFT")
-	panel.pick:SetWordWrap(false)
-
-	local viewTop, viewH = top, bodyH
-	panel.items = createItems(rightW, viewH)
-	panel.items:SetPoint("TOPLEFT", rightX, -viewTop)
-	panel.sets = createSets(rightW, viewH)
-	panel.sets:SetPoint("TOPLEFT", rightX, -viewTop)
-	panel.saved = createSaved(rightW, viewH)
-	panel.saved:SetPoint("TOPLEFT", rightX, -viewTop)
+	createTop()
+	createTabs()
+	createPanes()
 	createFooter()
-	-- Import follows Export, and the current pick runs up to the first button on its row
-	local function fitButtons(viewW)
-		local narrow = viewW < NARROW_VIEW
-		panel.export:ClearAllPoints()
-		panel.export:SetPoint("RIGHT", narrow and panel.useEquipped or panel.activate, "LEFT", -GAP, 0)
-		panel.pick:SetPoint("RIGHT", narrow and panel.activate or panel.import, "LEFT", -PAD, 0)
-	end
-	fitButtons(rightW)
+	panel.doll = createDoll(height)
+	panel.items, panel.sets, panel.saved = createItems(), createSets(width, height), createSaved()
+	fitPanel(width, height)
 	-- the cells follow at once; once the size settles they fill in and their models are framed again
 	function panel.fit(w, h)
-		local viewW = w - rightX - PAD
-		viewH = h - top - footerH
-		fitButtons(viewW)
-		doll.fit(viewH)
-		for _, view in ipairs({ panel.items, panel.sets, panel.saved }) do view.fit(viewW, viewH) end
+		local class = panel.class
+		fitPanel(w, h)
 		panel.items.cellsKey = nil
 		for _, card in ipairs(panel.saved.cells) do card.key = nil end
+		if class ~= panel.class then TransmogUI.Refresh() end
 		panel.pending = GetTime() + REFRESH_DELAY
 	end
 

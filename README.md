@@ -11,7 +11,7 @@ one of its windows, Companion opens instead.
 
 ## Features
 
-- **One Window:** every screen sits in one sidebar, grouped into Character, Attunes, Loot and Community, and a
+- **One Window:** every screen sits in one sidebar, grouped into Character, Attuning, Items and World, and a
   minimap button or a data bar like ElvUI's opens any of them.
 - **Perks in One Place:** every perk by category with its limit, the effect at your rank and the next, set bonuses,
   options, and what the next rank takes and how far along you are.
@@ -61,10 +61,12 @@ asks for them. Clicks can only ask out of combat.
 
 ## The Window
 
-- **Sidebar:** the screens, under Character, Attunes, Loot and Community. Companion remembers the last one you used.
-  The arrow at the bottom shrinks the sidebar to its icons, so the screens get more room; hover an icon for its name.
+- **Sidebar:** the screens, under Character, Attuning, Items and World. Companion remembers the last one you used.
+  A narrow window shows only their icons, so the screens get more room; hover an icon for its name. The arrow at the
+  bottom switches between names and icons at any size, and Companion keeps your choice.
 - **Resizing:** drag the window's bottom right corner to see more at once, and right-click the corner for the usual
-  size. Every screen fills the size you pick. Transmog, which starts out larger, keeps a size of its own.
+  size. Every screen fills the size you pick. Transmog, which starts out larger, keeps a size of its own, and
+  rearranges itself to fit a small window.
 - **Title Bar:** **Theme** switches between Material, Classic, Cognac and Material Glass, after a reload;
   Companion offers to reload for you. **Size** makes the window and its popups bigger or smaller, from 80% to 200%, for large screens or bigger
   text. **Snap to Pixels** keeps borders crisp; turn it off to match your UI scale exactly. **Game Window** closes Companion and opens the game's own window for the screen you're on. **Close** closes
@@ -116,6 +118,9 @@ Along the top: pick one of your ten transmog looks from **Look** (**Active**
 marks the one you're wearing), rename it, and **Activate** it. **Auto Activate on Spec**, above your character,
 chooses the specs that switch it on automatically.
 
+In a narrower window, **Filters** holds the filters and **More** has Import and Export. In a small one, **Character**
+and **Appearances** switch between the two halves of the screen, and clicking a slot takes you to its appearances.
+
 Your character stands on the left, wearing the look, with a button for each slot around it and a small enchant
 visual button under each weapon. A slot can keep your **Equipped Look**, be **Hidden**, or show any item you've
 attuned or acquired; a red slot holds an item you haven't, which won't apply, and a cross marks a hidden one. Drag your character to turn it
@@ -123,7 +128,7 @@ around. Under it, **Naked** shows only what you're trying, with nothing else on,
 race's background behind your character.
 
 Click a slot to see its appearances under **Items**: a page of twelve models as big as the game's own, each
-wearing one appearance, framed on that slot. What the slot is set to now shows beside its name. There's a type filter (armor type or weapon type) and a search, the arrows or the mouse wheel turn the page,
+wearing one appearance, framed on that slot. What the slot is set to now shows under them. There's a type filter (armor type or weapon type) and a search, the arrows or the mouse wheel turn the page,
 and **Show Duplicates** also lists items that look the same as one already listed. Hovering an appearance tries it
 on your character; click one to choose it. Right-click a slot to go back to your equipped look.
 
