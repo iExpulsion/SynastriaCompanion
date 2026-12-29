@@ -59,24 +59,28 @@ function Warp.Matches(warp, search)
 	return search == "" or warp.name:lower():find(search:lower(), 1, true) ~= nil
 end
 
--- The list's rows: { header = label } before each group's { warp = warp }. Favorites come first and stay listed under
--- their continent too; a search leaves the Favorites group out so nothing shows twice.
-function Warp.Rows(search)
-	local groups = { { label = "Favorites" } }
-	for i, label in ipairs(Warp.CONTINENTS) do groups[i + 1] = { label = label } end
+-- The board's five columns, each a list of { label = heading, warps... } in the game's order: the Eastern Kingdoms and
+-- Kalimdor over two columns each, the second without a heading, then Outland above Northrend. None until the game has
+-- its list.
+function Warp.Columns()
+	local groups = {}
+	for i, label in ipairs(Warp.CONTINENTS) do groups[i] = { label = label } end
 	for _, warp in ipairs(Warp.All()) do
-		if Warp.Matches(warp, search) then
-			local group = groups[warp.cat + 1]
-			group[#group + 1] = warp
-			if search == "" and Warp.IsFavorite(warp.index) then groups[1][#groups[1] + 1] = warp end
+		local group = groups[warp.cat]
+		group[#group + 1] = warp
+	end
+	local columns = {}
+	for i = 1, 2 do
+		local first, second = { label = groups[i].label }, { label = "" }
+		for n, warp in ipairs(groups[i]) do
+			local half = n <= math.ceil(#groups[i] / 2) and first or second
+			half[#half + 1] = warp
 		end
+		columns[#columns + 1] = { first }
+		columns[#columns + 1] = { second }
 	end
-	local rows = {}
-	for _, group in ipairs(groups) do
-		if #group > 0 then rows[#rows + 1] = { header = group.label } end
-		for _, warp in ipairs(group) do rows[#rows + 1] = { warp = warp } end
-	end
-	return rows
+	columns[#columns + 1] = { groups[3], groups[4] }
+	return #Warp.All() > 0 and columns or {}
 end
 
 -- A warp's map name in capitals, spelled out as the game's own window does it: "#" is the zone's name without spaces

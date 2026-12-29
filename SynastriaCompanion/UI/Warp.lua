@@ -1,9 +1,9 @@
 local _, NS = ...
 local SC = NS.SC
 
--- Warp: every warp on the game's world map and in a searchable list with favorites, and a button on the world map that
--- warps to the zone it shows. Replaces the window the game opens with OpenWarp. Its buttons are ordinary ones, since
--- warping is a server call and no spell cast, so all of it works in combat.
+-- Warp: a board with every warp by name under its continent and the favorites above it, and a button on the world map
+-- that warps to the zone it shows. Replaces the window the game opens with OpenWarp. Its buttons are ordinary ones,
+-- since warping is a server call and no spell cast, so all of it works in combat.
 local WarpUI = {}
 SC.WarpUI = WarpUI
 
@@ -12,18 +12,17 @@ local C = S.colors
 local Warp = SC.Warp
 local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 
-local LIST_W = 240
+local SEARCH_W = 240
 local MESSAGE_TIME, CHECK_TIME = 3, 1
--- the map art: 4 x 3 tiles of 256, of which the map covers 1002 x 668
-local ART_W, ART_H, ART_TILE = 1002, 668, 256
--- where the Outland map sits on the world map (left, top, width and height as fractions), in the sea between the
--- continents
-local OUTLAND_X, OUTLAND_Y, OUTLAND_SIZE = 0.335, 0.40, 0.33
--- an icon's size as a fraction of the map's width, and its limits
-local ICON_SIZE, ICON_MIN, ICON_MAX = 0.0225, 12, 20
+-- the tallest column, Outland over Northrend, fits the default window with two lines of favorites at this height
+local ROW_H, HEADER_H, GROUP_GAP = 19, 20, 8
+local ICON, ICON_GAP = 16, 5
+local CHIP_H, CHIP_GAP, CHIP_LINES, STAR = 22, 6, 2, 12
 local FADED = 0.2
+local HINT = "Click: Warp   |   Right-Click: Favorite"
+local STAR_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 
-local panel, tbl
+local panel
 local search = ""
 
 -- Learned, mastered and attuned in the game's uncommon, rare and epic colors, and unlearned in its poor gray. The
@@ -32,41 +31,34 @@ local function stateColor(state)
 	return S.QualityColor(state == Warp.UNLEARNED and 0 or state + 1)
 end
 
-local function iconOf(warp)
-	return (select(3, GetSpellInfo(warp.icon)))
+local function nameColor(state)
+	return state == Warp.UNLEARNED and stateColor(state) or C.text
 end
 
-local function paintStatus()
+local function paintCounts()
 	local counts, canMark = Warp.Counts()
 	local parts = {}
-	for _, state in ipairs({ Warp.LEARNED, Warp.MASTERED, Warp.ATTUNED, Warp.UNLEARNED }) do
+	for _, state in ipairs({ Warp.UNLEARNED, Warp.LEARNED, Warp.MASTERED, Warp.ATTUNED }) do
 		parts[#parts + 1] = S.Hex(stateColor(state), ("%d %s"):format(counts[state], Warp.STATES[state]))
 	end
-	panel.status:SetText(table.concat(parts, "   "))
+	panel.counts:SetText(table.concat(parts, "   "))
 	if canMark then panel.mark:Enable() else panel.mark:Disable() end
 end
 
-local function paintIcon(b)
+local function paintStatus()
+	local found = search == ""
+	for _, b in ipairs(panel.entries) do found = found or Warp.Matches(b.warp, search) end
+	panel.status:SetText(S.Hex(C.muted, found and HINT or "No Warps Match"))
+end
+
+local function paintEntry(b)
 	local state = Warp.State(b.warp.index)
 	b.state = state
 	b.border:SetVertexColor(unpack(stateColor(state)))
 	b.icon:SetDesaturated(state == Warp.UNLEARNED)
 	b.icon:SetVertexColor(unpack(state == Warp.UNLEARNED and { 0.5, 0.5, 0.5 } or { 1, 1, 1 }))
-	if Warp.IsFavorite(b.warp.index) then b.star:Show() else b.star:Hide() end
+	b.label:SetTextColor(unpack(nameColor(state)))
 	b:SetAlpha(Warp.Matches(b.warp, search) and 1 or FADED)
-end
-
-local function refresh(keepScroll)
-	if #panel.icons == 0 then panel.placeIcons() end
-	for _, b in ipairs(panel.icons) do paintIcon(b) end
-	tbl:SetItems(Warp.Rows(search), "No Warps Match", keepScroll)
-	panel.mapButton:SetChecked(SC.db.warp.mapButton)
-	if not panel.messageUntil then paintStatus() end
-end
-
-local function message(text)
-	panel.status:SetText(S.Hex(C.muted, text))
-	panel.messageUntil = GetTime() + MESSAGE_TIME
 end
 
 local function tooltip(tt, warp)
@@ -84,106 +76,159 @@ local function tooltip(tt, warp)
 		unpack(C.heading))
 end
 
-local function onClick(warp, button)
+local refresh
+
+local function onClick(self, button)
+	local warp = self.warp
 	if button == "RightButton" then
 		Warp.ToggleFavorite(warp.index)
-		refresh(true)
+		GameTooltip:Hide()
+		refresh()
 	elseif Warp.Go(warp.index) then
 		SC.Window.Close("warp")
 	else
-		message("You Haven't Learned " .. warp.name)
+		panel.status:SetText(S.Hex(C.muted, "You Haven't Learned " .. warp.name))
+		panel.messageUntil = GetTime() + MESSAGE_TIME
 	end
 end
 
--- Draws a map's art over the frame, with its tiles' edges on whole units so they meet.
-local function drawMap(frame, file, width, height)
-	local function edge(i, art, size)
-		return math.floor(math.min(i * ART_TILE, art) / art * size + 0.5)
-	end
-	for i = 0, 11 do
-		local col, row = i % 4, math.floor(i / 4)
-		local left, right = edge(col, ART_W, width), edge(col + 1, ART_W, width)
-		local top, bottom = edge(row, ART_H, height), edge(row + 1, ART_H, height)
-		local tile = frame:CreateTexture(nil, "ARTWORK")
-		tile:SetTexture(("Interface\\WorldMap\\%s\\%s%d"):format(file, file, i + 1))
-		tile:SetTexCoord(0, math.min(1, ART_W / ART_TILE - col), 0, math.min(1, ART_H / ART_TILE - row))
-		tile:SetPoint("TOPLEFT", left, -top)
-		tile:SetSize(right - left, bottom - top)
-	end
+local function onEnter(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	tooltip(GameTooltip, self.warp)
+	GameTooltip:Show()
 end
 
-local function createIcon(parent, warp, spot, width, height, size)
-	local b = CreateFrame("Button", nil, parent)
-	b.warp = warp
-	b:SetSize(size, size)
-	b:SetPoint("CENTER", parent, "TOPLEFT", spot[1] * width, -spot[2] * height)
+local function hideTooltip()
+	GameTooltip:Hide()
+end
+
+-- Favorites --------------------------------------------------------------------------------------------------------
+
+local function newChip()
+	local b = S.Button(panel, "", "secondary", 80, onClick)
+	b:SetHeight(CHIP_H)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	b.border = S.Solid(b, "BACKGROUND", { 1, 1, 1, 1 })
-	b.border:SetAllPoints()
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetPoint("TOPLEFT", 2, -2)
-	b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	b.icon:SetTexture(iconOf(warp))
-	b.star = b:CreateTexture(nil, "OVERLAY")
-	b.star:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
-	b.star:SetSize(size * 0.6, size * 0.6)
-	b.star:SetPoint("CENTER", b, "TOPRIGHT", -1, -1)
-	local glow = b:CreateTexture(nil, "HIGHLIGHT")
-	glow:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-	glow:SetBlendMode("ADD")
-	glow:SetAllPoints()
-	b:SetScript("OnClick", function(_, button) onClick(warp, button) end)
-	b:SetScript("OnEnter", function()
-		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-		tooltip(GameTooltip, warp)
-		GameTooltip:Show()
-	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	panel.icons[#panel.icons + 1] = b
+	b:HookScript("OnEnter", onEnter)
+	local star = b:CreateTexture(nil, "OVERLAY")
+	star:SetTexture(STAR_TEXTURE)
+	star:SetSize(STAR, STAR)
+	star:SetPoint("LEFT", 6, 0)
+	b.label:ClearAllPoints()
+	b.label:SetPoint("LEFT", star, "RIGHT", 4, 0)
+	return b
 end
 
-local function createMap(width, height)
-	local inset = 1 + S.metrics.wellInset
-	local well = CreateFrame("Frame", nil, panel)
-	S.Well(well)
-	-- the biggest map of the art's shape that fits
-	local mapW = math.floor(math.min(width - 2 * inset, (height - 2 * inset) * ART_W / ART_H))
-	local mapH = math.floor(mapW * ART_H / ART_W)
-	well:SetSize(mapW + 2 * inset, mapH + 2 * inset)
-	local map = CreateFrame("Frame", nil, well)
-	map:SetPoint("TOPLEFT", inset, -inset)
-	map:SetSize(mapW, mapH)
-	drawMap(map, "World", mapW, mapH)
-
-	local outW, outH = math.floor(mapW * OUTLAND_SIZE), math.floor(mapH * OUTLAND_SIZE)
-	local outland = CreateFrame("Frame", nil, map)
-	outland:SetPoint("TOPLEFT", math.floor(mapW * OUTLAND_X), -math.floor(mapH * OUTLAND_Y))
-	outland:SetSize(outW, outH)
-	local border = S.Solid(outland, "BACKGROUND", C.border)
-	border:SetPoint("TOPLEFT", -1, 1)
-	border:SetPoint("BOTTOMRIGHT", 1, -1)
-	drawMap(outland, "Expansion01", outW, outH)
-
-	-- called when the warps are known, which can be after the screen is made
-	function panel.placeIcons()
-		local size = math.max(ICON_MIN, math.min(ICON_MAX, math.floor(mapW * ICON_SIZE + 0.5)))
-		for _, warp in ipairs(Warp.All()) do
-			local spot, outlandSpot = NS.WarpSpots.world[warp.index], NS.WarpSpots.outland[warp.index]
-			if spot then
-				createIcon(map, warp, spot, mapW, mapH, size)
-			elseif outlandSpot then
-				createIcon(outland, warp, outlandSpot, outW, outH, size)
+-- Lays the favorites out after their heading, onto a second line when they need one, which moves the board down.
+-- Any that don't fit there are counted at the end; they're on the board anyway.
+local function layoutFavorites()
+	local left = PAD + S.TextWidth("Favorites") + GAP
+	local right = panel.boardW + PAD
+	local x, line, shown, hidden = left, 1, 0, 0
+	for _, b in ipairs(panel.entries) do
+		if Warp.IsFavorite(b.warp.index) then
+			local w = 6 + STAR + 4 + S.TextWidth(b.warp.name) + 8
+			if hidden == 0 and x + w > right and line < CHIP_LINES then x, line = left, line + 1 end
+			local limit = line == CHIP_LINES and right - S.TextWidth("+99 More") - GAP or right
+			if hidden == 0 and x + w <= limit then
+				shown = shown + 1
+				local chip = panel.chips[shown] or newChip()
+				panel.chips[shown] = chip
+				chip.warp = b.warp
+				chip:SetText(S.Hex(nameColor(b.state), b.warp.name))
+				chip:SetWidth(w)
+				chip:ClearAllPoints()
+				chip:SetPoint("TOPLEFT", panel, "TOPLEFT", x, panel.favoritesTop - (line - 1) * (CHIP_H + 4))
+				chip:SetAlpha(Warp.Matches(b.warp, search) and 1 or FADED)
+				chip:Show()
+				x = x + w + CHIP_GAP
+			else
+				hidden = hidden + 1
 			end
 		end
 	end
-	return well
+	for i = shown + 1, #panel.chips do panel.chips[i]:Hide() end
+	panel.more:ClearAllPoints()
+	panel.more:SetPoint("LEFT", panel, "TOPLEFT", x, panel.favoritesTop - (line - 1) * (CHIP_H + 4) - CHIP_H / 2)
+	panel.more:SetText(shown == 0 and "Right-Click a Warp to Keep It Here" or hidden > 0 and ("+%d More"):format(hidden) or "")
+	panel.board:SetPoint("TOPLEFT", PAD, panel.favoritesTop - line * (CHIP_H + 4) - 4)
 end
 
-local function cell(row, key)
-	local state = Warp.State(row.warp.index)
-	if key == "name" then return row.warp.name, state == Warp.UNLEARNED and C.disabled or C.text end
-	return Warp.STATES[state], state == Warp.UNLEARNED and C.disabled or stateColor(state)
+-- The board --------------------------------------------------------------------------------------------------------
+
+local function createEntry(warp, x, y, width)
+	local b = CreateFrame("Button", nil, panel.board)
+	b.warp = warp
+	b:SetSize(width, ROW_H)
+	b:SetPoint("TOPLEFT", x, y)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	S.Highlight(b)
+	b.border = S.Solid(b, "BORDER", { 1, 1, 1, 1 })
+	b.border:SetSize(ICON, ICON)
+	b.border:SetPoint("LEFT", 1, 0)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", b.border, "TOPLEFT", 2, -2)
+	b.icon:SetPoint("BOTTOMRIGHT", b.border, "BOTTOMRIGHT", -2, 2)
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	b.icon:SetTexture((select(3, GetSpellInfo(warp.icon))))
+	b.label = S.Text(b, "small")
+	b.label:SetPoint("LEFT", b.border, "RIGHT", ICON_GAP, 0)
+	b.label:SetPoint("RIGHT")
+	b.label:SetText(warp.name)
+	b:SetScript("OnClick", onClick)
+	b:SetScript("OnEnter", onEnter)
+	b:SetScript("OnLeave", hideTooltip)
+	panel.entries[#panel.entries + 1] = b
+end
+
+local function createHeader(text, x, y, width)
+	local header = CreateFrame("Frame", nil, panel.board)
+	header:SetSize(width, HEADER_H - 2)
+	header:SetPoint("TOPLEFT", x, y)
+	local label = S.Text(header, "small", C.heading)
+	label:SetPoint("LEFT")
+	label:SetText(text)
+	S.Rule(header, "BOTTOM")
+end
+
+-- Draws the board once the game's list of warps is known, which can be after the screen is made. Each column is as wide
+-- as its longest name, and they share what's left of the width.
+local function createBoard()
+	local columns = Warp.Columns()
+	local widths, spare = {}, panel.boardW - (#columns - 1) * PAD
+	for i, column in ipairs(columns) do
+		widths[i] = 0
+		for _, group in ipairs(column) do
+			for _, warp in ipairs(group) do
+				widths[i] = math.max(widths[i], 1 + ICON + ICON_GAP + S.TextWidth(warp.name) + 2)
+			end
+		end
+		spare = spare - widths[i]
+	end
+	local share = math.floor(spare / math.max(1, #columns))
+	local x = 0
+	for i, column in ipairs(columns) do
+		local width = widths[i] + share + (i == 1 and spare - share * #columns or 0)
+		local y = 0
+		for _, group in ipairs(column) do
+			createHeader(group.label, x, y, width)
+			y = y - HEADER_H
+			for _, warp in ipairs(group) do
+				createEntry(warp, x, y, width)
+				y = y - ROW_H
+			end
+			y = y - GROUP_GAP
+		end
+		x = x + width + PAD
+	end
+end
+
+function refresh()
+	if #panel.entries == 0 then createBoard() end
+	for _, b in ipairs(panel.entries) do paintEntry(b) end
+	layoutFavorites()
+	paintCounts()
+	panel.mapButton:SetChecked(SC.db.warp.mapButton)
+	if not panel.messageUntil then paintStatus() end
 end
 
 local function createFooter()
@@ -210,20 +255,20 @@ end
 -- Learning a warp fires no event, so while the screen is open it looks for one once a second. The list of warps can
 -- also come in after the screen opens.
 local function changed()
-	local found = #panel.icons == 0 and TPortData ~= nil
-	for _, b in ipairs(panel.icons) do
+	local found = #panel.entries == 0 and TPortData ~= nil
+	for _, b in ipairs(panel.entries) do
 		found = found or b.state ~= Warp.State(b.warp.index)
 	end
 	return found
 end
 
-local function create(parent, width, height)
+local function create(parent, width)
 	panel = CreateFrame("Frame", nil, parent)
-	panel.icons = {}
-	local footerH = PAD + CONTROL_H + PAD
-	local top = -PAD - CONTROL_H - GAP
+	panel.entries, panel.chips = {}, {}
+	panel.boardW = width - 2 * PAD
+	panel.favoritesTop = -PAD - CONTROL_H - GAP
 
-	panel.search = S.Input(panel, "SynastriaCompanionWarpSearch", LIST_W, "Search Warps", 40)
+	panel.search = S.Input(panel, "SynastriaCompanionWarpSearch", SEARCH_W, "Search Warps", 40)
 	panel.search:SetPoint("TOPLEFT", PAD, -PAD)
 	panel.search:HookScript("OnTextChanged", function(self, user)
 		if user then
@@ -232,21 +277,15 @@ local function create(parent, width, height)
 		end
 	end)
 	panel.search:SetScript("OnEnterPressed", panel.search.ClearFocus)
+	panel.counts = S.Text(panel, "small")
+	panel.counts:SetPoint("RIGHT", panel, "TOPRIGHT", -PAD, -PAD - CONTROL_H / 2)
 
-	tbl = SC.Table.New(panel, "SynastriaCompanionWarpTable", LIST_W, height + top - footerH, {
-		columns = { { key = "name", label = "Zone", width = 150, stretch = true, sortable = false },
-			{ key = "state", label = "Warp", width = 76, sortable = false } },
-		rowH = 20, icons = true, stickyHeaders = true, cell = cell,
-		icon = function(row) return row.warp and iconOf(row.warp) end,
-		header = function(row) return row.header end,
-		tooltip = function(tt, row) tooltip(tt, row.warp) end,
-		onClick = function(row, button) onClick(row.warp, button) end,
-	})
-	tbl.frame:SetPoint("TOPLEFT", PAD, top)
-	panel.table = tbl
-
-	panel.map = createMap(width - 2 * PAD - LIST_W - GAP, height - PAD - footerH)
-	panel.map:SetPoint("TOPLEFT", PAD + LIST_W + GAP, -PAD)
+	local favorites = S.Text(panel, "small", C.heading)
+	favorites:SetPoint("LEFT", panel, "TOPLEFT", PAD, panel.favoritesTop - CHIP_H / 2)
+	favorites:SetText("Favorites")
+	panel.more = S.Text(panel, "small", C.muted)
+	panel.board = CreateFrame("Frame", nil, panel)
+	panel.board:SetSize(panel.boardW, 1)
 	createFooter()
 
 	local nextCheck = 0
@@ -258,7 +297,7 @@ local function create(parent, width, height)
 		end
 		if now >= nextCheck then
 			nextCheck = now + CHECK_TIME
-			if changed() then refresh(true) end
+			if changed() then refresh() end
 		end
 	end)
 	WarpUI.panel = panel
@@ -277,8 +316,6 @@ SC.Window.AddScreen({
 	label = "Warp",
 	-- Warp
 	iconSpell = 80564,
-	-- the map at this width leaves an icon's room between the closest zones
-	size = { 1230, 630 },
 	create = create,
 	show = show,
 	hook = { open = "OpenWarp", frame = "TPortFrame" },
@@ -298,9 +335,9 @@ local function createMapButton()
 		GameTooltip:AddLine(Warp.STATES[Warp.State(self.warp.index)])
 		GameTooltip:Show()
 	end)
-	-- the top left corner by the left edge's middle: map addons take what's anchored to the map's own top left for a
-	-- marker and move it with the map
-	b:SetPoint("TOPLEFT", WorldMapButton, "LEFT", 6, WorldMapButton:GetHeight() / 2 - 6)
+	-- the bottom middle: other addons put their own buttons and coordinates in the corners, and map addons take what's
+	-- anchored to the map's top left for a marker and move it with the map
+	b:SetPoint("BOTTOM", WorldMapButton, "BOTTOM", 0, 8)
 	return b
 end
 

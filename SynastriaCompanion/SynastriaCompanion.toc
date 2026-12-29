@@ -28,7 +28,6 @@ PerkLoadouts.lua
 Data\ItemSets.lua
 Data\Crafted.lua
 Transmog.lua
-Data\WarpSpots.lua
 Warp.lua
 UI\Style.lua
 UI\Skins\Cognac\Atlas.lua

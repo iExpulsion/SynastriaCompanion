@@ -20,8 +20,8 @@ one of its windows, Companion opens instead.
 - **A Wardrobe for Transmog:** your character with a button for every slot, a searchable grid of models for each
   slot's appearances, item sets with their recolors, where you pick which pieces to put on, and looks saved for
   your whole account. Hovering any of them tries it on your character.
-- **Every Warp on One Map:** click a zone on the world map to warp there, in combat too, or find it by name and keep
-  favorites at the top of the list. The game's own world map gets a Warp button for the zone it shows.
+- **Every Warp on One Board:** all your warps by name and continent without scrolling, with your favorites on top. Click
+  one to go, in combat too. The game's own world map gets a Warp button for the zone it shows.
 - **No View Spells Needed:** screens that need the game's View spell cast it on the same click that opens them,
   so those spells can come off your action bars.
 - **Live Filters:** searches and filters apply as you type, with no Search button, and no cap on results.
@@ -147,18 +147,16 @@ beside it share a look as text. Along the bottom, **Use Equipped** fills every s
 
 ### Warp
 
-Every warp on the world map, with Outland's in the middle, and in a list by continent. An icon's border shows how far
-you've learned the warp: green for Learned, blue for Mastered, purple for Attuned, and gray for the ones you haven't
-learned yet. Click a warp on the map or in the list to go there. It uses the warp's usual landing spot, or your own
-mark if you've set one.
+Every warp by name on one board, grouped by continent. An icon's border shows how far you've learned the warp: green for
+Learned, blue for Mastered, purple for Attuned, and gray for the ones you haven't learned yet. Click a warp to go there.
+It uses the warp's usual landing spot, or your own mark if you've set one.
 
-Search narrows the list and fades the rest of the map. Right-click a warp to make it a favorite: favorites have a star
-on the map and come first in the list, on every character. **Mark** makes where you stand the landing spot for a zone
-whose warp you've mastered.
+Search fades every warp that doesn't match. Right-click a warp to make it a favorite: favorites stay in a row above the
+board, on every character. **Mark** makes where you stand the landing spot for a zone whose warp you've mastered.
 
-**World Map Button** adds a button to the game's world map that warps to the zone it shows, if you've learned that
-warp. In a dungeon or raid, it takes you to the zone outside. It stays hidden while ScootsWarpMap is on, since that
-addon has a button in the same place.
+**World Map Button** adds a button at the bottom of the game's world map that warps to the zone it shows, if you've
+learned that warp. In a dungeon or raid, it takes you to the zone outside. It stays hidden while ScootsWarpMap is on,
+since that addon has a button of its own.
 
 ### Attuned Stats
 
