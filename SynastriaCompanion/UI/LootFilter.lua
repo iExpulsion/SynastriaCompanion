@@ -90,6 +90,16 @@ end
 -- Conditions -------------------------------------------------------------------------------------------------
 
 local conditionRows = {}
+local HANDLE_W = 14
+
+-- A condition dragged to a new place in its rule. Dismiss takes the focus from a number box, which isn't redrawn
+-- while focused and would write the old row's number to whichever condition lands there.
+local function moveCondition(from, to)
+	S.Dismiss()
+	local cond = draft.rules[sel].cond
+	table.insert(cond, to, table.remove(cond, from))
+	changed()
+end
 
 local function itemSearch(text)
 	local out = {}
@@ -134,6 +144,20 @@ local function newConditionRow(parent, index)
 	row.frame = CreateFrame("Frame", nil, parent)
 	row.frame:SetHeight(CONTROL_H)
 
+	row.handle = CreateFrame("Button", nil, row.frame)
+	row.handle:SetSize(HANDLE_W, CONTROL_H)
+	row.handle:SetPoint("LEFT")
+	local grip = S.Grip(row.handle)
+	grip:SetPoint("LEFT", 1, 0)
+	row.handle:SetScript("OnEnter", function(self)
+		grip:SetColor(C.text)
+		S.ShowTip(self, "ANCHOR_TOP", "Drag to change the order.")
+	end)
+	row.handle:SetScript("OnLeave", function()
+		grip:SetColor(C.muted)
+		GameTooltip:Hide()
+	end)
+
 	row.typeButton = S.Button(row.frame, "", "secondary", 176, function(self)
 		local items = {}
 		for _, c in ipairs(LF.CONDITIONS) do items[#items + 1] = { value = c.id, text = c.name, tooltip = c.tooltip } end
@@ -146,7 +170,7 @@ local function newConditionRow(parent, index)
 			end })
 	end)
 	S.AddArrow(row.typeButton)
-	row.typeButton:SetPoint("LEFT")
+	row.typeButton:SetPoint("LEFT", HANDLE_W, 0)
 
 	row.op = S.Dropdown(row.frame, 76, function(op)
 		draft.rules[sel].cond[row.index].op = op
@@ -154,7 +178,7 @@ local function newConditionRow(parent, index)
 	end)
 	row.op:SetPoint("LEFT", row.typeButton, "RIGHT", 4, 0)
 
-	local valueX, valueW = 176 + 4 + 76 + 4, 170
+	local valueX, valueW = HANDLE_W + 176 + 4 + 76 + 4, 162
 	row.choice = S.Dropdown(row.frame, valueW, function(value)
 		draft.rules[sel].cond[row.index].value = value
 		changed()
@@ -217,6 +241,8 @@ local function renderConditions(rule)
 	for i, row in ipairs(conditionRows) do
 		local c = rule and rule.cond[i]
 		setShown(row.frame, c ~= nil)
+		row.frame.moveIndex = c and i or nil
+		setShown(row.handle, c ~= nil and #rule.cond > 1)
 		if c then
 			local def = LF.Condition(c.type)
 			row.typeButton:SetText(def and def.name or ("Condition " .. c.type))
@@ -586,6 +612,12 @@ local function create(parent, width, height)
 		conditionRows[i] = row
 	end
 	panel.conditionRows = conditionRows
+	local frames = {}
+	for i, row in ipairs(conditionRows) do frames[i] = row.frame end
+	panel.conditionOrder = S.Reorder.New({ rows = frames, lineParent = editor, onMove = moveCondition })
+	for _, row in ipairs(conditionRows) do
+		panel.conditionOrder:Attach(row.handle, function() return row.typeButton.label:GetText() end, row.frame)
+	end
 	panel.addCondition = S.Button(editor, "Add Condition", "secondary", 110, function()
 		local rule = draft.rules[sel]
 		rule.cond[#rule.cond + 1] = { type = 0, op = 0, value = 0 }

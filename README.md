@@ -238,7 +238,8 @@ show how close you are to the limits of 32 rules and 8 conditions per rule.
 
 Pick a condition from a searchable list, with a description on hover. Each value gets the control that fits it: yes
 or no, a number, one or several choices, an item search, or a zone. Items show their icon and tooltip, and **+**
-copies a condition.
+copies a condition. Drag a condition by the dots on its left to change the order, which matters when the rule matches
+the first condition and any other.
 
 Changes wait for **Apply**, and **Discard** throws them away. Turning a rule on or off saves at once when nothing
 else is waiting. Sharing uses the game's own share strings, so filters other players post still work: **Import**
