@@ -1,4 +1,4 @@
--- Vendored from MaterialCraftUI v1.14.0. Change it there, then run tools/sync_style.py.
+-- Vendored from MaterialCraftUI v1.14.0-2-gebdb753. Change it there, then run tools/sync_style.py.
 -- MIT License, Copyright (c) 2026 Expulsion: https://github.com/iExpulsion/MaterialCraftUI
 -- MaterialCraftUI: a flat dark style kit for WoW 3.3.5 addons on Material 3 color roles: one accent color, 1px
 -- borders, state layers and a few button kinds. Each addon ships its own copy, listed in its .toc, and reads it
@@ -613,6 +613,131 @@ end
 function Stack:Layout()
 	self.later:Show()
 	return self:Place()
+end
+
+-- A row (or, with opts.column, a column) of things that shares out the room it's given, for windows that can be
+-- resized. opts: column, gap (between items, default S.GAP), pad (around them all, default 0). :Add(item, opts) adds
+-- a frame, a region, an S.Table, an S.List or another S.Flex; nil is an empty space. Its length along the row is
+-- `size`, or a `share` of the spare room (2 gets twice what 1 does) no less than `min`, or else its own. Across the
+-- row it fills it, unless `align` ("start", "center" or "end") keeps its own size or `cross` gives it one. `gap`
+-- overrides the gap before it. :Fill(frame, width, height) puts it in a frame, whose size it follows from then on;
+-- :Layout() lays it out again after showing, hiding or resizing an item. Hidden items take no room. Laying out
+-- makes no garbage, so it can run every frame of a drag.
+local Flex = {}
+Flex.__index = Flex
+
+function S.Flex(opts)
+	opts = opts or {}
+	return setmetatable({ column = opts.column, gap = opts.gap or S.GAP, pad = opts.pad or 0, entries = {} }, Flex)
+end
+
+function Flex:Add(item, opts)
+	opts = opts or {}
+	local nested = getmetatable(item) == Flex
+	assert(opts.size or opts.share or (item and not nested), "an S.Flex or a space needs a size or a share")
+	self.entries[#self.entries + 1] = { item = item, nested = nested, size = opts.size, share = opts.share,
+		min = opts.min or 0, gap = opts.gap, align = opts.align, cross = opts.cross,
+		region = item and not nested and (item.SetPoint and item or item.frame or item.scroll) or nil }
+	return item
+end
+
+local function flexShown(entry)
+	return entry.region == nil or entry.region:IsShown()
+end
+
+-- Gives each shown item its length: the fixed ones first, then the shares of what's left. A share that comes out
+-- under its item's minimum takes the minimum, and the others share again without it. Whole units; the first item
+-- that still shares takes the odd ones.
+local function flexLengths(self, room)
+	local shares, first = 0, true
+	for _, entry in ipairs(self.entries) do
+		entry.length = nil
+		if flexShown(entry) then
+			if not first then room = room - (entry.gap or self.gap) end
+			first = false
+			if entry.share then
+				shares = shares + entry.share
+			else
+				entry.length = entry.size or (self.column and entry.region:GetHeight() or entry.region:GetWidth()) or 0
+				room = room - entry.length
+			end
+		end
+	end
+	local settled
+	repeat
+		settled = true
+		for _, entry in ipairs(self.entries) do
+			if entry.share and not entry.length and flexShown(entry) and room * entry.share / shares < entry.min then
+				entry.length = entry.min
+				room, shares = room - entry.min, shares - entry.share
+				settled = false
+			end
+		end
+	until settled
+	local spare, lead = room, nil
+	for _, entry in ipairs(self.entries) do
+		if entry.share and not entry.length and flexShown(entry) then
+			entry.length = math.max(0, math.floor(room * entry.share / shares))
+			spare = spare - entry.length
+			lead = lead or entry
+		end
+	end
+	if lead then lead.length = lead.length + math.max(0, spare) end
+end
+
+local function flexPlace(self, frame, x, y, width, height)
+	local column, pad = self.column, self.pad
+	local across = (column and width or height) - 2 * pad
+	flexLengths(self, (column and height or width) - 2 * pad)
+	local at, first = pad, true
+	for _, entry in ipairs(self.entries) do
+		if flexShown(entry) then
+			if not first then at = at + (entry.gap or self.gap) end
+			first = false
+			local region = entry.region
+			local own = entry.align and region and (column and region:GetWidth() or not column and region:GetHeight())
+			local cross = entry.cross or own or across
+			local shift = entry.align == "center" and math.floor((across - cross) / 2)
+				or entry.align == "end" and across - cross or 0
+			local left, top = x + (column and pad + shift or at), y + (column and at or pad + shift)
+			if entry.nested then
+				flexPlace(entry.item, frame, left, top, column and cross or entry.length, column and entry.length or cross)
+			elseif region then
+				region:ClearAllPoints()
+				region:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -top)
+				local sizeAlong = entry.size or entry.share
+				local sizeAcross = entry.cross or not entry.align
+				if sizeAlong and sizeAcross then
+					entry.item:SetSize(column and cross or entry.length, column and entry.length or cross)
+				elseif sizeAlong then
+					if column then region:SetHeight(entry.length) else region:SetWidth(entry.length) end
+				elseif sizeAcross then
+					if column then region:SetWidth(cross) else region:SetHeight(cross) end
+				end
+			end
+			at = at + entry.length
+		end
+	end
+end
+
+function Flex:Layout()
+	if self.frame then flexPlace(self, self.frame, 0, 0, self.width, self.height) end
+end
+
+-- Sizes are rounded to whole units; the zeros a frame reports before its first layout are left out.
+function Flex:SetSize(width, height)
+	width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+	if width > 0 and height > 0 and (width ~= self.width or height ~= self.height) then
+		self.width, self.height = width, height
+		self:Layout()
+	end
+end
+
+function Flex:Fill(frame, width, height)
+	self.frame = frame
+	self:SetSize(width or frame:GetWidth() or 0, height or frame:GetHeight() or 0)
+	frame:HookScript("OnSizeChanged", function(_, w, h) self:SetSize(w, h) end)
+	return self
 end
 
 -- Widgets are painted by the skin that built them: one made before the saved skin goes on (an Interface Options
@@ -1357,6 +1482,75 @@ function S.Grip(parent, color)
 	return grip
 end
 
+-- The corner a window is resized by: three rows of dots in its bottom right, inside the skin's border. Its contents
+-- follow through S.Flex or their own OnSizeChanged. opts: limits() -> the least width and height and the most, asked
+-- for as each drag starts; onStart(); onStop(width, height) with the size it was left at; onReset() for a right-click;
+-- tooltip. Sizes are the whole window's, border included. :Stop() ends a drag early; hiding the window does too.
+local SIZER, SIZER_DOT, SIZER_STEP = 14, 2, 4
+function S.Sizer(window, opts)
+	local b = CreateFrame("Button", nil, window)
+	local edge = S.metrics.edge
+	b:SetSize(SIZER, SIZER)
+	b:SetPoint("BOTTOMRIGHT", -edge, edge)
+	b.dots = {}
+	for col = 0, 2 do
+		for row = 0, 2 - col do
+			local dot = S.Solid(b, "ARTWORK", S.colors.muted)
+			dot:SetSize(SIZER_DOT, SIZER_DOT)
+			dot:SetPoint("BOTTOMRIGHT", -2 - col * SIZER_STEP, 2 + row * SIZER_STEP)
+			b.dots[#b.dots + 1] = dot
+		end
+	end
+	local function light()
+		local color = (b.hovered or b.sizing) and S.colors.text or S.colors.muted
+		for _, dot in ipairs(b.dots) do dot:SetVertexColor(unpack(color)) end
+	end
+	function b:Stop()
+		if self.sizing then
+			self.sizing = false
+			window:StopMovingOrSizing()
+			-- sizing marks a named window as placed by the user, and the client would put it back there at login
+			window:SetUserPlaced(false)
+			light()
+			if opts.onStop then
+				opts.onStop(math.floor(window:GetWidth() + 0.5), math.floor(window:GetHeight() + 0.5))
+			end
+		end
+	end
+	b:SetScript("OnMouseDown", function(self, button)
+		if button == "LeftButton" then
+			S.Dismiss()
+			GameTooltip:Hide()
+			local minW, minH, maxW, maxH = opts.limits()
+			window:SetResizable(true)
+			window:SetMinResize(minW, minH)
+			window:SetMaxResize(math.max(minW, maxW), math.max(minH, maxH))
+			if opts.onStart then opts.onStart() end
+			self.sizing = true
+			window:StartSizing("BOTTOMRIGHT")
+		end
+	end)
+	b:SetScript("OnMouseUp", function(self, button)
+		if button == "LeftButton" then
+			self:Stop()
+		elseif button == "RightButton" and opts.onReset and not self.sizing then
+			opts.onReset()
+		end
+	end)
+	b:SetScript("OnHide", function(self) self:Stop() end)
+	b:SetScript("OnEnter", function(self)
+		self.hovered = true
+		light()
+		if opts.tooltip and not self.sizing then S.ShowTip(self, "ANCHOR_TOP", opts.tooltip) end
+	end)
+	b:SetScript("OnLeave", function(self)
+		self.hovered = false
+		light()
+		GameTooltip:Hide()
+	end)
+	return b
+end
+
 -- Drag to reorder: rows of a list dragged into a new order. A row is any frame with moveIndex set (its item's
 -- index, 1 to n; nil for a row that doesn't move, like a header), so pooled and scrolling lists work as long as they
 -- keep moveIndex current. While a row is dragged it dims, an accent line marks the gap it would land in, its name
@@ -1718,6 +1912,21 @@ local function layout(self)
 	for _, row in ipairs(self.rows) do placeName(self, row, 0, self.icons) end
 end
 
+-- Takes a size: how many rows fit, and a row frame for each. Rows a smaller table has no room for stay hidden.
+local function fitRows(self, width, height)
+	self.width, self.innerW = width, width - 2 * self.inset
+	self.visible = math.max(1, math.floor((height - 2 * self.inset - self.bodyTop) / self.rowH))
+	for i = #self.rows + 1, self.visible do self.rows[i] = newRow(self, i) end
+end
+
+-- The scroll bar's range for the items and the rows that show; returns the furthest it scrolls.
+local function fitBar(self)
+	local max = math.max(0, #self.items - self.visible)
+	self.bar:SetMinMaxValues(0, max)
+	if max > 0 then self.bar:Show() else self.bar:Hide() end
+	return max
+end
+
 -- opts: columns = { { key, label, width, justify, sortable, defaultDesc, tooltip, stretch } }, rowH, icons (the
 -- first column without checkboxes has an icon), indent(item) -> how far in the row's name starts, with any checkbox
 -- before it (an item without an icon then starts its name where the icon would be), cell(item, key) -> text, color, icon(item) -> texture, tooltip(tt, item),
@@ -1743,7 +1952,7 @@ function Table.New(parent, name, width, height, opts)
 		headerClicks = opts.headerClicks, stickyHeaders = opts.stickyHeaders, headerColor = opts.headerColor,
 		isSelected = opts.isSelected, plain = opts.plain, onMove = opts.onMove, checked = opts.checked,
 		onCheck = opts.onCheck, indent = opts.indent, headerStatus = opts.headerStatus, collapsed = opts.collapsed,
-		items = {}, width = width, innerW = width - 2 * inset, nameCol = 1,
+		items = {}, inset = inset, nameCol = 1,
 		offset = 0, rows = {}, headers = {} }, { __index = Table })
 	local columns = {}
 	for i, def in ipairs(opts.columns) do
@@ -1810,7 +2019,6 @@ function Table.New(parent, name, width, height, opts)
 		self.headers[#self.headers + 1] = h
 	end
 
-	self.visible = math.floor((height - 2 * inset - self.bodyTop) / self.rowH)
 	if self.onMove then
 		self.reorder = Reorder.New({ rows = self.rows, lineParent = self.content, area = self.content,
 			scroll = function(step) self:ScrollTo(self.offset + step) end,
@@ -1818,7 +2026,7 @@ function Table.New(parent, name, width, height, opts)
 				if from <= #self.items and to <= #self.items then self.onMove(from, to) end
 			end })
 	end
-	for i = 1, self.visible do self.rows[i] = newRow(self, i) end
+	fitRows(self, width, height)
 	layout(self)
 
 	local bar = CreateFrame("Slider", nil, self.frame)
@@ -1872,6 +2080,20 @@ function Table:SetColumnShown(key, shown)
 	end
 end
 
+-- Resizes the table: more or fewer rows show, and the stretch column takes the change in width. It keeps its place
+-- in the list, or as near as the new size allows.
+function Table:SetSize(width, height)
+	self.frame:SetSize(width, height)
+	local oldWidth, oldRows, oldVisible = self.width, #self.rows, self.visible
+	fitRows(self, width, height)
+	if width ~= oldWidth or #self.rows > oldRows then layout(self) end
+	if width ~= oldWidth or self.visible ~= oldVisible then
+		self.offset = math.min(self.offset, fitBar(self))
+		self.bar:SetValue(self.offset)
+		self:Redraw()
+	end
+end
+
 function Table:SetSort(key, desc)
 	self.sortKey, self.sortDesc = key, desc
 	paintHeader(self)
@@ -1890,9 +2112,7 @@ end
 -- Shows new items; keepScroll leaves the scroll position where it is (clamped) instead of going to the top.
 function Table:SetItems(items, emptyText, keepScroll)
 	self.items = items
-	local max = math.max(0, #items - self.visible)
-	self.bar:SetMinMaxValues(0, max)
-	if max > 0 then self.bar:Show() else self.bar:Hide() end
+	local max = fitBar(self)
 	self.offset = keepScroll and math.min(self.offset, max) or 0
 	self.bar:SetValue(self.offset)
 	self.empty:SetText(#items == 0 and (emptyText or "") or "")
@@ -1914,7 +2134,7 @@ end
 function Table:Redraw()
 	local stuckItem, stuckLabel = stickyHeader(self)
 	for i, row in ipairs(self.rows) do
-		local item = self.items[self.offset + i]
+		local item = i <= self.visible and self.items[self.offset + i] or nil
 		local header = item and self.header and self.header(item)
 		if i == 1 and stuckItem then item, header = stuckItem, stuckLabel end
 		if i == 1 and self.stickyHeaders then
@@ -2143,14 +2363,14 @@ end
 function List.New(parent, name, width, height, style, gutter)
 	name = freeName(name)
 	local self = setmetatable({ rows = {}, headers = {}, headerCount = 0, count = 0, height = 0,
-		style = LIST_STYLES[style or "content"], width = width, name = name }, { __index = List })
+		style = LIST_STYLES[style or "content"], width = width, gutter = gutter or 0, name = name }, { __index = List })
 	self.scroll = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
 	self.scroll:SetSize(width, height)
 	self.content = CreateFrame("Frame", nil, self.scroll)
 	self.content:SetSize(width, height)
 	self.scroll:SetScrollChild(self.content)
 	self.updateBar = List.AutoHideBar(self.scroll, name, function(shown)
-		local w = shown and width or width + (gutter or 0)
+		local w = shown and self.width or self.width + self.gutter
 		self.scroll:SetWidth(w)
 		self.content:SetWidth(w)
 	end)
@@ -2328,6 +2548,15 @@ end
 function List:End()
 	for i = self.count + 1, #self.rows do self.rows[i]:Hide() end
 	self.content:SetHeight(math.max(1, self.height))
+	self.scroll:UpdateScrollChildRect()
+	self.updateBar()
+	if self.stuck then updateSticky(self) end
+end
+
+-- Resizes the list; width leaves the scroll bar its room, as in List.New.
+function List:SetSize(width, height)
+	self.width = width
+	self.scroll:SetHeight(height)
 	self.scroll:UpdateScrollChildRect()
 	self.updateBar()
 	if self.stuck then updateSticky(self) end
