@@ -5,7 +5,10 @@ NS.SC = SC
 _G.SynastriaCompanion = SC
 
 local DEFAULTS = {
+	-- where the window is: { anchor, x, y } (S.PlaceWindow), empty for the default spot
 	window = {},
+	-- keep the window from being dragged or resized
+	windowLocked = false,
 	-- per screen: false gives that screen back to the game's own window
 	replace = {},
 	attunable = {},

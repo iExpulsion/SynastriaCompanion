@@ -1,4 +1,4 @@
--- Vendored from MaterialCraftUI v1.14.0-8-gfd79f6d. Change it there, then run tools/sync_style.py.
+-- Vendored from MaterialCraftUI v1.14.0-10-gcd715d2. Change it there, then run tools/sync_style.py.
 -- MIT License, Copyright (c) 2026 Expulsion: https://github.com/iExpulsion/MaterialCraftUI
 -- Cognac: gold-framed painted controls on dark glass. Load it after Style.lua and Atlas.lua;
 -- S.UseSkin("cognac") switches to it.

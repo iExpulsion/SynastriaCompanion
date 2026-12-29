@@ -70,9 +70,16 @@ asks for them. Clicks can only ask out of combat.
   window the screens with two halves, like Perks and Auto Loot, show one at a time with a switch on top. Transmog,
   which starts out larger, keeps a size of its own.
 - **Title Bar:** **Theme** switches between Material, Classic, Cognac and Material Glass, after a reload;
-  Companion offers to reload for you. **Size** makes the window and its popups bigger or smaller, from 80% to 200%, for large screens or bigger
-  text. **Snap to Pixels** keeps borders crisp; turn it off to match your UI scale exactly. **Game Window** closes Companion and opens the game's own window for the screen you're on. **Close** closes
-  it.
+  Companion offers to reload for you. **Window** opens the settings below. **Game Window** closes Companion and opens
+  the game's own window for the screen you're on. **Close** closes it.
+- **Window Settings:** set the window by numbers; they follow along as you drag it.
+  - **Anchor** picks the point of the window that stays put when its size changes, and **X** and **Y** count from the
+    same point of the screen.
+  - **Width** and **Height** go from 560 by 600 up to your screen's room.
+  - **Scale** makes the window and its popups bigger or smaller, for large screens or bigger text.
+  - **Snap to Pixels** keeps borders crisp; turn it off to match your UI scale exactly.
+  - **Lock Window** stops the window from being dragged or resized by mistake.
+  - **Reset** puts back the usual position, size and scale.
 - **Footer:** counts sit at the bottom left, and the bottom right shows what clicking a row does.
 
 ### Perks

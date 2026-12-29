@@ -170,19 +170,64 @@ local function sizeFor(screen, f)
 	return math.floor(math.max(W, math.min(w, roomW))), math.floor(math.max(H, math.min(h, roomH)))
 end
 
--- The default spot is the style kit's, top middle of the screen, shared with Build Suite and Rotation Assist.
-local function placeDefault(f)
-	S.PlaceWindow(f)
+-- Puts the window where it's saved: SC.db.window = { anchor, x, y }, the point that stays put when its size changes.
+-- Without one it's at the style kit's spot, top middle of the screen, shared with Build Suite and Rotation Assist.
+local function place(f)
+	S.PlaceWindow(f, SC.db.window)
+	SC.SnapPosition(f)
 end
 
-local function savePosition(f)
-	SC.SnapPosition(f)
-	local point, _, relPoint, x, y = f:GetPoint()
-	SC.db.window = { point = point, relPoint = relPoint, x = x, y = y }
+-- Saves where the window is now, by its anchor.
+local function savePosition(f, anchor)
+	anchor = anchor or SC.db.window.anchor or "TOP"
+	local x, y = S.WindowSpot(f, anchor)
+	if x then SC.db.window = { anchor = anchor, x = x, y = y } end
+	place(f)
+end
+
+-- Up to 1.17.0 a moved window was saved as its SetPoint, in its own units. Those windows grew from their top left.
+local function convertOldPosition(f)
+	local old = SC.db.window
+	if old.point then
+		f:SetPoint(old.point, UIParent, old.relPoint, old.x, old.y)
+		SC.db.window = {}
+		savePosition(f, "TOPLEFT")
+	end
 end
 
 local function paintNav()
 	for _, b in ipairs(frame.nav) do b:SetSelected(b.screen.key == current) end
+end
+
+-- What the title bar's Window panel shows and sets (the kit's S.Settings.WindowPanel).
+local function windowOptions(f, edge)
+	return {
+		frame = f,
+		spot = function() return SC.db.window end,
+		setSpot = function(spot)
+			SC.db.window = spot
+			place(f)
+		end,
+		size = function() return f:GetWidth() - 2 * edge, f:GetHeight() - 2 * edge end,
+		setSize = function(w, h)
+			SC.db.windowSizes[sizeKey(find(current))] = { width = w, height = h }
+			Window.Rescaled()
+		end,
+		sizeLabel = function()
+			local screen = find(current)
+			return screen and screen.size and ("Size (%s Only)"):format(screen.label) or "Size"
+		end,
+		limits = function() return W, H, roomFor(f) end,
+		locked = function() return SC.db.windowLocked end,
+		setLocked = function(on)
+			SC.db.windowLocked = on
+			if on then f.sizer:Hide() else f.sizer:Show() end
+		end,
+		reset = function()
+			SC.db.window, SC.db.windowSizes = {}, {}
+			SC.SetWindowScale(1)
+		end,
+	}
 end
 
 local function createTitleBar(f, edge)
@@ -193,14 +238,20 @@ local function createTitleBar(f, edge)
 	bar:EnableMouse(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function()
-		S.Dismiss()
-		SC.SecureCast.SetSuspended(true)
-		f:StartMoving()
+		if not SC.db.windowLocked then
+			S.Dismiss()
+			SC.SecureCast.SetSuspended(true)
+			bar.dragging = true
+			f:StartMoving()
+		end
 	end)
 	bar:SetScript("OnDragStop", function()
-		f:StopMovingOrSizing()
-		savePosition(f)
-		SC.SecureCast.SetSuspended(false)
+		if bar.dragging then
+			bar.dragging = false
+			f:StopMovingOrSizing()
+			savePosition(f)
+			SC.SecureCast.SetSuspended(false)
+		end
 	end)
 	S.Rule(bar, "BOTTOM")
 
@@ -210,9 +261,9 @@ local function createTitleBar(f, edge)
 	local version = S.Text(bar, "small", C.muted)
 	version:SetPoint("LEFT", title, "RIGHT", S.GAP, 0)
 	version:SetText("v" .. SC.version)
-	local settings = S.Settings.TitleBar(bar, version)
+	local settings = S.Settings.TitleBar(bar, version, windowOptions(f, edge))
 	f.settings = settings
-	f.themePicker, f.sizePicker, f.snapBox = settings.theme, settings.size, settings.snap
+	f.themePicker, f.snapBox = settings.theme, settings.snap
 
 	local inset = (TITLE_H - S.CONTROL_H) / 2
 	local close = S.Button(bar, "Close", "ghost", 56, function() f:Hide() end)
@@ -364,8 +415,8 @@ local function createSizer(f, edge)
 		onStop = function(width, height)
 			local screen = find(current)
 			SC.db.windowSizes[sizeKey(screen)] = { width = width - 2 * edge, height = height - 2 * edge }
-			fitScreen(screen, f.panels[current])
 			savePosition(f)
+			fitScreen(screen, f.panels[current])
 			SC.SecureCast.SetSuspended(false)
 		end,
 		onReset = function()
@@ -375,6 +426,7 @@ local function createSizer(f, edge)
 		end,
 		tooltip = { title = "Resize", text = "Drag to resize the window. Right-click for its usual size." },
 	})
+	if SC.db.windowLocked then f.sizer:Hide() end
 end
 
 local function create()
@@ -391,9 +443,8 @@ local function create()
 	f:SetMovable(true)
 	f:SetClampedToScreen(true)
 	SC.PixelScale(f)
-	local pos = SC.db.window
-	if pos and pos.point then f:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y) else placeDefault(f) end
-	SC.SnapPosition(f)
+	convertOldPosition(f)
+	place(f)
 	S.Frame(f, "window")
 	tinsert(UISpecialFrames, "SynastriaCompanionFrame")
 	f:Hide()
@@ -419,7 +470,7 @@ local function create()
 	return f
 end
 
--- Sets the window's size (without its frame), keeping it on the screen.
+-- Sets the window's size (without its frame), keeping its anchor where it is.
 function Window.Resize(w, h)
 	if frame and (frame.windowW ~= w or frame.windowH ~= h) then
 		local edge = S.metrics.edge
@@ -427,7 +478,7 @@ function Window.Resize(w, h)
 		frame:SetSize(w + 2 * edge, h + 2 * edge)
 		frame.side:SetHeight(h - TITLE_H)
 		followWidth(w)
-		SC.SnapPosition(frame)
+		place(frame)
 	end
 end
 
@@ -478,6 +529,7 @@ function Window.Open(key, ...)
 	frame:Raise()
 	panel:Show()
 	if screen.show then screen.show(panel, ...) end
+	frame.settings.panel:Refresh()
 end
 
 -- Hides the window if it's on that screen (or on any screen without a key).
@@ -489,22 +541,17 @@ end
 function Window.ResetPosition()
 	SC.db.window = {}
 	if frame then
-		placeDefault(frame)
-		SC.SnapPosition(frame)
+		place(frame)
+		frame.settings.panel:Refresh()
 	end
 end
 
--- After the window scale or pixel snapping changes: a window at the default spot goes back to it at its new size,
--- and a moved one saves where it now is in its new units. It shrinks if it no longer has the room.
+-- After the window's saved size, its scale or pixel snapping changes: its anchor stays where it's saved, and it
+-- shrinks if it no longer has the room.
 function Window.Rescaled()
 	if frame then
 		if frame.panels[current] then fitScreen(find(current), frame.panels[current]) end
-		if SC.db.window.point then
-			savePosition(frame)
-		else
-			placeDefault(frame)
-			SC.SnapPosition(frame)
-		end
+		place(frame)
 	end
 end
 

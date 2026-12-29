@@ -1,4 +1,4 @@
--- Vendored from MaterialCraftUI v1.14.0-8-gfd79f6d. Change it there, then run tools/sync_style.py.
+-- Vendored from MaterialCraftUI v1.14.0-10-gcd715d2. Change it there, then run tools/sync_style.py.
 -- MIT License, Copyright (c) 2026 Expulsion: https://github.com/iExpulsion/MaterialCraftUI
 -- MaterialCraftUI: a flat dark style kit for WoW 3.3.5 addons on Material 3 color roles: one accent color, 1px
 -- borders, state layers and a few button kinds. Each addon ships its own copy, listed in its .toc, and reads it
@@ -236,11 +236,15 @@ end
 -- screen's top, so windows of different heights, and different addons', line up.
 S.WINDOW_TOP = 128
 
--- Puts a window at that spot. The offset is converted from UIParent's units, so a window with a scale of its own
--- (S.PixelScale) lands in the same place as one without.
-function S.PlaceWindow(frame)
+-- Puts a window at that spot, or at one of its own: { anchor, x, y }, the window's anchor point (TOP, BOTTOMRIGHT,
+-- ...) that far from the same point of the screen. Offsets are in UIParent's units, so a window with a scale of its
+-- own (S.PixelScale) lands in the same place as one without.
+function S.PlaceWindow(frame, spot)
+	local anchor, x, y = "TOP", 0, -S.WINDOW_TOP
+	if spot and spot.anchor then anchor, x, y = spot.anchor, spot.x, spot.y end
+	local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
 	frame:ClearAllPoints()
-	frame:SetPoint("TOP", UIParent, "TOP", 0, -S.WINDOW_TOP * UIParent:GetEffectiveScale() / frame:GetEffectiveScale())
+	frame:SetPoint(anchor, UIParent, anchor, x * ratio, y * ratio)
 end
 
 -- Scales a top-level window so its units are whole screen pixels, and keeps it so when the UI scale or the screen
@@ -258,6 +262,23 @@ local function anchorSpot(frame, point)
 		local x = point:find("LEFT") and left or point:find("RIGHT") and right or (left + right) / 2
 		local y = point:find("TOP") and top or point:find("BOTTOM") and bottom or (top + bottom) / 2
 		return x, y
+	end
+end
+
+-- How far along the screen an anchor point is, from its left and its bottom: 0, 0.5 or 1.
+local function anchorShare(anchor)
+	return anchor:find("LEFT") and 0 or anchor:find("RIGHT") and 1 or 0.5,
+		anchor:find("BOTTOM") and 0 or anchor:find("TOP") and 1 or 0.5
+end
+
+-- Where a window is now, as the x and y S.PlaceWindow would need to put it there by that anchor; nil before the
+-- window has a place.
+function S.WindowSpot(frame, anchor)
+	local x, y = anchorSpot(frame, anchor)
+	if x then
+		local shareX, shareY = anchorShare(anchor)
+		local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		return x * ratio - UIParent:GetWidth() * shareX, y * ratio - UIParent:GetHeight() * shareY
 	end
 end
 
@@ -3461,8 +3482,9 @@ end
 
 local function paintSettingsBar()
 	if settingsBar then
-		settingsBar.size:SetText(Settings.ScaleLabel(settingsDb.windowScale))
 		settingsBar.snap:SetChecked(settingsDb.pixelScale)
+		if settingsBar.size then settingsBar.size:SetText(Settings.ScaleLabel(settingsDb.windowScale)) end
+		if settingsBar.panel then settingsBar.panel:Refresh() end
 	end
 end
 
@@ -3571,11 +3593,242 @@ local function barLabel(bar, anchor, text, gap)
 	return label
 end
 
+local function snapCheck(parent)
+	local check = S.Check(parent, nil, function() Settings.SetPixelScale(not settingsDb.pixelScale) end)
+	check:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine("Snap to Pixels", 1, 1, 1)
+		GameTooltip:AddLine("Lines the window up with whole screen pixels so its borders stay crisp. It can make the "
+			.. "window a little larger or smaller than the rest of your UI; turn it off to match the UI scale exactly.",
+			nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	check:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	return check
+end
+
+local function round(v)
+	return math.floor(v + 0.5)
+end
+
+local ANCHORS = {
+	{ "TOPLEFT", "Top Left" }, { "TOP", "Top" }, { "TOPRIGHT", "Top Right" },
+	{ "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" },
+	{ "BOTTOMLEFT", "Bottom Left" }, { "BOTTOM", "Bottom" }, { "BOTTOMRIGHT", "Bottom Right" },
+}
+local PANEL_W, ANCHOR_H, ANCHOR_GAP, LABEL_H = 240, 26, 3, 14
+
+-- The panel for setting a window by numbers: its anchor, position, size and scale, Snap to Pixels, Lock Window and
+-- Reset. The numbers follow the window as it's dragged. It stays open until :Toggle() or its parent hides.
+-- opts: frame (the window), spot() -> its saved { anchor, x, y } (S.PlaceWindow; no anchor for the default spot),
+-- setSpot(spot) saves one and places the window, size() -> its width and height as the addon counts them,
+-- limits() -> the least width and height and the most, setSize(width, height), sizeLabel() -> the Size heading's text
+-- (optional), locked(), setLocked(on), reset().
+function Settings.WindowPanel(parent, opts)
+	local frame = opts.frame
+	local pad = S.metrics.inset
+	local panel = CreateFrame("Frame", nil, parent)
+	panel:SetFrameStrata("DIALOG")
+	panel:SetWidth(PANEL_W + 2 * pad)
+	panel:SetClampedToScreen(true)
+	panel:EnableMouse(true)
+	S.Frame(panel, "popup")
+	panel:Hide()
+	panel.fields, panel.anchors = {}, {}
+
+	local function spot()
+		local saved = opts.spot()
+		if saved and saved.anchor then return saved.anchor, saved.x, saved.y end
+		return "TOP", 0, -S.WINDOW_TOP
+	end
+
+	local function text(label, x, y)
+		local t = S.Text(panel, "small", S.colors.muted)
+		t:SetPoint("TOPLEFT", x, -y)
+		t:SetText(label)
+		return t
+	end
+
+	-- A number the player can type. It's held to range() and written once they press Enter or click away.
+	local function field(key, x, y, width, range, write)
+		local e = S.Input(panel, nil, width, nil, 6)
+		e:SetPoint("TOPLEFT", x, -y)
+		e:SetJustifyH("CENTER")
+		function e:SetValue(v)
+			local shown = round(v)
+			if not self.focused and shown ~= self.value then
+				self.value = shown
+				self:SetText(("%d"):format(shown))
+			end
+		end
+		e:SetScript("OnEnterPressed", e.ClearFocus)
+		e:SetScript("OnEscapePressed", function(self)
+			self.cancelled = true
+			self:ClearFocus()
+		end)
+		e:HookScript("OnEditFocusLost", function(self)
+			local typed = tonumber(self:GetText() or "")
+			local changed = typed and not self.cancelled and round(typed) ~= self.value
+			self.cancelled, self.value = false, nil
+			if changed then
+				local low, high = range()
+				write(math.max(low, math.min(high, round(typed))))
+			end
+			panel:Refresh()
+		end)
+		e:HookScript("OnEnter", function(self)
+			local low, high = range()
+			S.ShowTip(self, "ANCHOR_TOP", ("From %d to %d."):format(low, high))
+		end)
+		e:HookScript("OnLeave", function() GameTooltip:Hide() end)
+		panel.fields[key] = e
+	end
+
+	-- how far x or y can go with the whole window on the screen
+	local function room(share, screen, size)
+		local spare = math.max(0, screen - size * frame:GetEffectiveScale() / UIParent:GetEffectiveScale())
+		return math.ceil(-spare * share), math.floor(spare * (1 - share))
+	end
+
+	local y = pad
+	S.SectionHeading(panel, "Position", pad, -y)
+	y = y + 20
+	text("Anchor", pad, y)
+	for i, anchor in ipairs(ANCHORS) do
+		local b = S.Button(panel, "", "secondary", ANCHOR_H, function()
+			S.Dismiss()
+			local ax, ay = S.WindowSpot(frame, anchor[1])
+			if ax then opts.setSpot({ anchor = anchor[1], x = ax, y = ay }) end
+			panel:Refresh()
+		end, { title = anchor[2], text = "This point of the window stays put when its size changes, and X and Y are "
+			.. "counted from the same point of the screen." })
+		b:SetHeight(ANCHOR_H)
+		b:SetPoint("TOPLEFT", pad + (i - 1) % 3 * (ANCHOR_H + ANCHOR_GAP),
+			-(y + LABEL_H + 2 + math.floor((i - 1) / 3) * (ANCHOR_H + ANCHOR_GAP)))
+		local dot = S.Solid(b, "OVERLAY", S.colors.text)
+		dot:SetSize(4, 4)
+		dot:SetPoint("CENTER")
+		panel.anchors[anchor[1]] = b
+	end
+	local gridW = 3 * ANCHOR_H + 2 * ANCHOR_GAP
+	local besideX = pad + gridW + 2 * S.GAP
+	local besideW = PANEL_W - gridW - 2 * S.GAP
+	text("X", besideX, y)
+	field("x", besideX, y + LABEL_H, besideW, function()
+		return room((anchorShare((spot()))), UIParent:GetWidth(), frame:GetWidth())
+	end, function(v)
+		local anchor, _, oldY = spot()
+		opts.setSpot({ anchor = anchor, x = v, y = oldY })
+	end)
+	text("Y", besideX, y + LABEL_H + S.CONTROL_H + S.GAP)
+	field("y", besideX, y + 2 * LABEL_H + S.CONTROL_H + S.GAP, besideW, function()
+		return room(select(2, anchorShare((spot()))), UIParent:GetHeight(), frame:GetHeight())
+	end, function(v)
+		local anchor, oldX = spot()
+		opts.setSpot({ anchor = anchor, x = oldX, y = v })
+	end)
+	y = y + LABEL_H + 2 + gridW + S.PAD
+
+	panel.sizeHeading = S.SectionHeading(panel, "Size", pad, -y)
+	y = y + 20
+	local half = (PANEL_W - S.GAP) / 2
+	local rightX = pad + half + S.GAP
+	text("Width", pad, y)
+	field("width", pad, y + LABEL_H, half, function()
+		local least, _, most = opts.limits()
+		return least, math.max(least, math.floor(most))
+	end, function(v) opts.setSize(v, (select(2, opts.size()))) end)
+	text("Height", rightX, y)
+	field("height", rightX, y + LABEL_H, half, function()
+		local _, least, _, most = opts.limits()
+		return least, math.max(least, math.floor(most))
+	end, function(v) opts.setSize((opts.size()), v) end)
+	y = y + LABEL_H + S.CONTROL_H + S.GAP
+	text("Scale (%)", pad, y + 6)
+	field("scale", rightX, y, half, function()
+		-- as far as the window's least size still fits the screen
+		local leastW, leastH, mostW, mostH = opts.limits()
+		local fits = settingsDb.windowScale * math.min(mostW / leastW, mostH / leastH)
+		return MIN_SCALE * 100, math.floor(math.max(1, math.min(MAX_SCALE, fits)) * 100)
+	end, function(v) Settings.SetWindowScale(v / 100) end)
+	y = y + S.CONTROL_H + S.PAD
+
+	S.SectionHeading(panel, "Behavior", pad, -y)
+	y = y + 20
+	panel.snap = snapCheck(panel)
+	panel.snap:SetPoint("TOPLEFT", pad, -y)
+	barLabel(panel, panel.snap, "Snap to Pixels", 6)
+	y = y + S.CHECK_H + S.GAP
+	panel.lock = S.Check(panel, nil, function()
+		opts.setLocked(not opts.locked())
+		panel:Refresh()
+	end)
+	panel.lock.tooltipText = { title = "Lock Window",
+		text = "Stops the window from being dragged or resized by mistake. The numbers here still work." }
+	panel.lock:SetPoint("TOPLEFT", pad, -y)
+	barLabel(panel, panel.lock, "Lock Window", 6)
+	y = y + S.CHECK_H + S.PAD
+	panel.reset = S.Button(panel, "Reset Position, Size and Scale", "secondary", PANEL_W, function()
+		S.Dismiss()
+		opts.reset()
+		panel:Refresh()
+	end)
+	panel.reset:SetPoint("TOPLEFT", pad, -y)
+	panel:SetHeight(y + S.CONTROL_H + pad)
+
+	local left, top, width, height
+	local function moved()
+		local l, t, w, h = frame:GetLeft(), frame:GetTop(), frame:GetWidth(), frame:GetHeight()
+		local changed = l ~= left or t ~= top or w ~= width or h ~= height
+		left, top, width, height = l, t, w, h
+		return changed
+	end
+	local function paint(x, py)
+		local fields = panel.fields
+		local w, h = opts.size()
+		fields.x:SetValue(x)
+		fields.y:SetValue(py)
+		fields.width:SetValue(w)
+		fields.height:SetValue(h)
+		fields.scale:SetValue(settingsDb.windowScale * 100)
+	end
+	-- Shows the saved values.
+	function panel:Refresh()
+		if self:IsShown() then
+			local anchor, x, py = spot()
+			moved()
+			paint(x, py)
+			for key, b in pairs(self.anchors) do b:SetKind(key == anchor and "selected" or "secondary") end
+			self.sizeHeading:SetText(opts.sizeLabel and opts.sizeLabel() or "Size")
+			self.snap:SetChecked(settingsDb.pixelScale)
+			self.lock:SetChecked(opts.locked())
+		end
+	end
+	panel:SetScript("OnUpdate", function()
+		if moved() then
+			local x, py = S.WindowSpot(frame, (spot()))
+			if x then paint(x, py) end
+		end
+	end)
+	function panel:Toggle()
+		if self:IsShown() then
+			self:Hide()
+		else
+			self:Show()
+			self:Refresh()
+		end
+	end
+	panel:HookScript("OnHide", function(self) self:Hide() end)
+	return panel
+end
+
 -- A window's title bar settings, left to right from anchor: a Theme dropdown (each skin, who made it on hover), a
 -- Size dropdown and a Snap to Pixels box. They show the saved values and set them. Returns { theme, size, snap }
 -- and the last control, to place more after it. controls.SetCompact(true) gathers them behind one Settings button,
 -- for a narrow window; false brings them back.
-function Settings.TitleBar(bar, anchor)
+-- With `window` (Settings.WindowPanel's opts) a Window button takes the place of Size and Snap to Pixels, and opens
+-- that panel, which has both: controls are then { theme, window, panel, snap }.
+function Settings.TitleBar(bar, anchor, window)
 	local controls = {}
 	local options = Settings.SkinOptions()
 	local inUse = skinLabel(S.Skin())
@@ -3598,52 +3851,70 @@ function Settings.TitleBar(bar, anchor)
 	end)
 	controls.theme:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-	local sizeLabel = barLabel(bar, controls.theme, "Size", 2 * S.GAP)
-	local sizes = {}
-	for _, scale in ipairs(Settings.SCALES) do sizes[#sizes + 1] = { value = scale, text = Settings.ScaleLabel(scale) } end
-	controls.size = S.Dropdown(bar, 64, function(scale) Settings.SetWindowScale(scale) end)
-	controls.size:SetOptions(sizes)
-	controls.size:SetPoint("LEFT", sizeLabel, "RIGHT", S.GAP, 0)
-
-	controls.snap = S.Check(bar, nil, function() Settings.SetPixelScale(not settingsDb.pixelScale) end)
-	controls.snap:SetPoint("LEFT", controls.size, "RIGHT", 2 * S.GAP, 0)
-	local snapLabel = barLabel(bar, controls.snap, "Snap to Pixels", 6)
-	controls.snap:HookScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip:AddLine("Snap to Pixels", 1, 1, 1)
-		GameTooltip:AddLine("Lines the window up with whole screen pixels so its borders stay crisp. It can make the "
-			.. "window a little larger or smaller than the rest of your UI; turn it off to match the UI scale exactly.",
-			nil, nil, nil, true)
-		GameTooltip:Show()
-	end)
-	controls.snap:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	-- rows for the narrow window's popover, and where each control goes back to: what it's beside, the gap, its width
+	local labels, rows = { themeLabel }, { { controls.theme, label = "Theme" } }
+	local spots = { [controls.theme] = { themeLabel, S.GAP, 96 } }
+	local last
+	if window then
+		controls.window = S.Button(bar, "Window", "secondary", 72, function()
+			S.CloseMenus()
+			controls.panel:Toggle()
+			controls.window:SetKind(controls.panel:IsShown() and "selected" or "secondary")
+		end, "Set the window's position, anchor, size and scale.")
+		controls.window:SetPoint("LEFT", controls.theme, "RIGHT", 2 * S.GAP, 0)
+		rows[2] = { controls.window }
+		spots[controls.window] = { controls.theme, 2 * S.GAP, 72 }
+		controls.panel = Settings.WindowPanel(bar, window)
+		controls.panel:HookScript("OnHide", function() controls.window:SetKind("secondary") end)
+		controls.snap = controls.panel.snap
+		last = controls.window
+	else
+		local sizeLabel = barLabel(bar, controls.theme, "Size", 2 * S.GAP)
+		local sizes = {}
+		for _, scale in ipairs(Settings.SCALES) do sizes[#sizes + 1] = { value = scale, text = Settings.ScaleLabel(scale) } end
+		controls.size = S.Dropdown(bar, 64, function(scale) Settings.SetWindowScale(scale) end)
+		controls.size:SetOptions(sizes)
+		controls.size:SetPoint("LEFT", sizeLabel, "RIGHT", S.GAP, 0)
+		controls.snap = snapCheck(bar)
+		controls.snap:SetPoint("LEFT", controls.size, "RIGHT", 2 * S.GAP, 0)
+		last = barLabel(bar, controls.snap, "Snap to Pixels", 6)
+		labels[2], labels[3] = sizeLabel, last
+		rows[2], rows[3] = { controls.size, label = "Size" }, { controls.snap, label = "Snap to Pixels", own = true }
+		spots[controls.size] = { sizeLabel, S.GAP, 64 }
+		spots[controls.snap] = { controls.size, 2 * S.GAP }
+	end
 
 	controls.more = S.Popover(bar, "Settings", 88)
 	controls.more:SetPoint("LEFT", anchor, "RIGHT", 2 * S.GAP, 0)
 	controls.more:Hide()
-	local labels = { themeLabel, sizeLabel, snapLabel }
+	local function placePanel()
+		if controls.panel then
+			controls.panel:ClearAllPoints()
+			controls.panel:SetPoint("TOPLEFT", controls.compact and controls.more or controls.window, "BOTTOMLEFT", 0, -2)
+		end
+	end
+	placePanel()
 	function controls.SetCompact(on)
 		on = on and true or false
 		if on ~= (controls.compact or false) then
 			controls.compact = on
 			for _, label in ipairs(labels) do if on then label:Hide() else label:Show() end end
 			if on then
-				controls.more:Take({ { controls.theme, label = "Theme" }, { controls.size, label = "Size" },
-					{ controls.snap, label = "Snap to Pixels", own = true } })
+				controls.more:Take(rows)
 				controls.more:Show()
 			else
 				controls.more:Give(bar)
 				controls.more:Hide()
-				for control, spot in pairs({ [controls.theme] = { themeLabel, S.GAP, 96 }, [controls.size] = { sizeLabel, S.GAP, 64 },
-					[controls.snap] = { controls.size, 2 * S.GAP } }) do
+				for control, spot in pairs(spots) do
 					control:ClearAllPoints()
 					control:SetPoint("LEFT", spot[1], "RIGHT", spot[2], 0)
 					if spot[3] then control:SetWidth(spot[3]) end
 				end
 			end
+			placePanel()
 		end
 	end
 	settingsBar = controls
 	paintSettingsBar()
-	return controls, snapLabel
+	return controls, last
 end
