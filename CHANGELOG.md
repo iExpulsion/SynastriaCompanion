@@ -8,8 +8,8 @@ would be missing.
 ### Perk Loadouts
 
 - **Loadouts:** The **Loadouts** menu at the top right of the Perks screen saves your active perks, with their options
-  and abilities and a Hunter's pet aspects, under a name for this character. Pick one to see every change it would make, then click **Load**.
-  Perks still need an innkeeper to activate; options and abilities change anywhere.
+  and abilities and a Hunter's pet aspects, under a name for this character. Pick one to see every change it would
+  make, then click **Load**. Perks still need an innkeeper to activate; options and abilities change anywhere.
 - **Shared Perks:** Misc perks aren't part of a loadout. They're kept in one list for all your characters, which every
   loadout applies too. Pick **Shared Perks** in the menu for a checklist: check a perk to keep it on, uncheck it to
   keep it off.
