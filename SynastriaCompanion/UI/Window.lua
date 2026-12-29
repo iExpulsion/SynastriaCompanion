@@ -263,6 +263,9 @@ local function createSidebar(f, edge)
 		f.nav[i] = b
 	end
 	f.compactButton = S.Button(side, "", "ghost", 28, function() Window.SetCompact(not SC.db.compactSidebar) end)
+	S.SetFont(f.compactButton.label, "huge")
+	-- a new font takes its own color, so the button is painted again
+	f.compactButton:SetKind("ghost")
 	f.compactButton:SetPoint("BOTTOMRIGHT", -(COMPACT_W - 28) / 2, S.GAP + S.metrics.navInset)
 end
 
