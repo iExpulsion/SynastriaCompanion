@@ -9,11 +9,13 @@ SC.ResourceBankUI = BankUI
 local S = SC.Style
 local C = S.colors
 local Bank = SC.ResourceBank
-local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
+local PAD, CONTROL_H = S.PAD, S.CONTROL_H
 
 local panel, tbl, state
 local ALL_KEY, RECENT_KEY = "\1all", "\1recent"
 local RAIL_W = 168
+-- the least the lists shrink to; the layout sizes them from there
+local TABLE_W, LIST_H = 400, 200
 local SEARCH_DELAY = 0.15
 
 local qualityColor = S.QualityColor
@@ -150,7 +152,6 @@ local function create(parent, width, height)
 	panel = CreateFrame("Frame", nil, parent)
 
 	panel.search = S.Input(panel, "SynastriaCompanionBankSearch", 260, "Search Materials", 60)
-	panel.search:SetPoint("TOPLEFT", PAD, -PAD)
 	panel.search:HookScript("OnTextChanged", function(self, user)
 		if user then
 			state.search = self:GetText()
@@ -159,11 +160,7 @@ local function create(parent, width, height)
 	end)
 	panel.search:SetScript("OnEnterPressed", panel.search.ClearFocus)
 
-	local top = -PAD - CONTROL_H - GAP
-	local footerH = PAD + CONTROL_H + PAD
-	local listH = height + top - footerH
-
-	panel.rail = SC.Table.New(panel, "SynastriaCompanionBankTypes", RAIL_W, listH, {
+	panel.rail = SC.Table.New(panel, "SynastriaCompanionBankTypes", RAIL_W, LIST_H, {
 		columns = { { key = "label", label = "Type", width = 120, sortable = false },
 			{ key = "count", label = "", width = 46, justify = "RIGHT", sortable = false } },
 		rowH = 18,
@@ -182,9 +179,8 @@ local function create(parent, width, height)
 		end,
 	})
 	panel.rail.isSelected = function(entry) return entry.key == (state.type or ALL_KEY) end
-	panel.rail.frame:SetPoint("TOPLEFT", PAD, top)
 
-	tbl = SC.Table.New(panel, "SynastriaCompanionBankTable", width - 2 * PAD - RAIL_W - GAP, listH, {
+	tbl = SC.Table.New(panel, "SynastriaCompanionBankTable", TABLE_W, LIST_H, {
 		columns = COLUMNS, rowH = 20, icons = true, cell = cell,
 		icon = function(row) return row.icon end,
 		tooltip = tooltip, onClick = onClick,
@@ -193,9 +189,18 @@ local function create(parent, width, height)
 			refresh(true)
 		end,
 	})
-	tbl.frame:SetPoint("TOPLEFT", panel.rail.frame, "TOPRIGHT", GAP, 0)
 	tbl:SetSort(state.sort, state.desc)
 	panel.table = tbl
+
+	local lists = S.Flex()
+	lists:Add(panel.rail, { size = RAIL_W })
+	lists:Add(tbl, { share = 1, min = TABLE_W })
+	panel.flex = S.Flex({ column = true, pad = PAD })
+	panel.flex:Add(panel.search, { align = "start" })
+	panel.flex:Add(lists, { share = 1, min = LIST_H })
+	-- the footer, anchored to the bottom below
+	panel.flex:Add(nil, { size = CONTROL_H, gap = PAD })
+	panel.flex:Fill(panel, width, height)
 
 	local depositAll = S.Button(panel, "Deposit All", "primary", 110, function()
 		Bank.DepositAll()
@@ -234,6 +239,7 @@ SC.Window.AddScreen({
 	label = "Resource Bank",
 	-- View Resource Bank
 	iconSpell = 80270,
+	resizable = true,
 	create = create,
 	show = show,
 	-- Bank trackers open and hide the game's window to refresh it in the background.

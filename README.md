@@ -267,7 +267,8 @@ in Gathering, Crafting, Reagents and Other sections. Click one to show just that
 
 The table shows how many of each material are in the bank, in your bags and recently looted. Click a material to
 withdraw a stack, right-click it to deposit every stack you carry, or click **Deposit All**. The list updates as the
-bank changes.
+bank changes. Drag the window's bottom right corner to see more materials at once, and right-click the corner for the
+usual size.
 
 ![Resource Bank: material types by section on the left, and the materials with In Bank, In Bags and Looted counts](docs/images/resource-bank.png)
 
