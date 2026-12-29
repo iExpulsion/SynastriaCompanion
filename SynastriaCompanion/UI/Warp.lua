@@ -26,9 +26,10 @@ local FADED = 0.2
 local panel, tbl
 local search = ""
 
--- Learned, mastered and attuned in the game's uncommon, rare and epic colors.
+-- Learned, mastered and attuned in the game's uncommon, rare and epic colors, and unlearned in its poor gray. The
+-- theme's disabled color is a see-through white, which color codes and tooltips would show as plain white.
 local function stateColor(state)
-	return state == Warp.UNLEARNED and C.disabled or S.QualityColor(state + 1)
+	return S.QualityColor(state == Warp.UNLEARNED and 0 or state + 1)
 end
 
 local function iconOf(warp)
@@ -182,7 +183,7 @@ end
 local function cell(row, key)
 	local state = Warp.State(row.warp.index)
 	if key == "name" then return row.warp.name, state == Warp.UNLEARNED and C.disabled or C.text end
-	return Warp.STATES[state], stateColor(state)
+	return Warp.STATES[state], state == Warp.UNLEARNED and C.disabled or stateColor(state)
 end
 
 local function createFooter()
