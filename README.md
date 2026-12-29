@@ -7,7 +7,7 @@ Cleaner replacements for Synastria's own windows (WoW 3.3.5a), all in one window
 attunable item search, the item affix manager, the auto loot filter, the resource bank, the item database and the leaderboards, plus your friends' attunes. When the game would open
 one of its windows, Companion opens instead.
 
-![The Synastria Companion window on Attunable Items: the screens in the sidebar, filters across the top, and every attunable item in a sortable table](docs/images/attunable-items.png)
+![The Synastria Companion window on Perks: the screens in the sidebar, perks by category and set with their ranks, and a Druid perk's details with an icon for each ability it can improve](docs/images/perks.png)
 
 ## Features
 
@@ -156,6 +156,8 @@ Titanforged, Warforged and Lightforged. These show as soon as the screen opens a
 ![Attuned Stats: attributes, physical and spell stats with Total, Misc, Plate, Weapon and Inactive columns](docs/images/attuned-stats.png)
 
 ### Attunable Items
+
+![Attunable Items: filters across the top, and every attunable item in a sortable table](docs/images/attunable-items.png)
 
 The attune search, rebuilt. Every result is shown (the game's window stops at 500), and the filters apply as you
 type. It has the game's filters: the mode (Attunable or Attuned, for this character or the account, or All), class
