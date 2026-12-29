@@ -18,7 +18,10 @@ local SLOT_SIZE, SLOT_GAP, ENCHANT_SIZE = 36, 4, 22
 local STRIP_H = CONTROL_H + GAP
 -- The window's size for this screen, and the Items grid: as many cells of the game's window's size as fit (12 at
 -- its usual size), stretched to fill, never fewer than 3x2 nor more than 6x4, as each one is a character model.
-local WINDOW_W, WINDOW_H = 1230, 816
+local WINDOW_W, WINDOW_H, MIN_WINDOW_W = 1230, 816, 1080
+-- The views right of the character get narrow controls under this width: Import and Export move to the footer, and
+-- Items and Sets put their filters on one more row.
+local NARROW_VIEW = 640
 local CELL_W, CELL_H = 160, 192
 -- the game's window's model frame in each box: 160 wide, the box's 192 less its 26 for the item button
 local STOCK_MODEL_W, STOCK_MODEL_H = 160, 166
@@ -537,8 +540,9 @@ end
 -- the room. Cells are made as they're needed, and those a smaller grid leaves over hide. The page changes with the
 -- number of cells, to the one with the first cell that was showing.
 local GRID_TOP = CONTROL_H + GAP
-local function fitGrid(view, width, height, make)
-	local gridH = height - GRID_TOP
+local function fitGrid(view, width, height, make, top)
+	top = top or GRID_TOP
+	local gridH = height - top
 	local cols = math.min(MAX_COLS, math.max(MIN_COLS, math.floor((width + GAP) / (CELL_W + GAP))))
 	local rows = math.min(MAX_ROWS, math.max(MIN_ROWS, math.floor((gridH + GAP) / (CELL_H + GAP))))
 	local cellW = (width - (cols - 1) * GAP) / cols
@@ -557,7 +561,7 @@ local function fitGrid(view, width, height, make)
 			view.cells[i] = cell
 		end
 		cell.fit(cellW, cellH)
-		cell:SetPoint("TOPLEFT", ((i - 1) % cols) * (cellW + GAP), -GRID_TOP - math.floor((i - 1) / cols) * (cellH + GAP))
+		cell:SetPoint("TOPLEFT", ((i - 1) % cols) * (cellW + GAP), -top - math.floor((i - 1) / cols) * (cellH + GAP))
 	end
 	for i = count + 1, #view.cells do view.cells[i]:Hide() end
 end
@@ -1143,7 +1147,6 @@ local function createTop(width)
 	panel.export = S.Button(panel, "Export", "secondary", 70, function()
 		SC.TextDialog.ShowExport("Export Look", "This look's appearances. Copy it with Ctrl+C.", T.Export(state.look) or "")
 	end, "Copy this look as text to share it or keep it.")
-	panel.export:SetPoint("RIGHT", panel.activate, "LEFT", -GAP, 0)
 	panel.import = S.Button(panel, "Import", "secondary", 70, function()
 		local look = state.look
 		SC.TextDialog.AskImport("Import Look", "Replaces " .. T.Name(look) .. " with the pasted look.", function(text)
@@ -1242,14 +1245,13 @@ local function createItems(width, height)
 		iv.filterValue = value or 0
 		TransmogUI.Refresh()
 	end)
-	iv.filter:SetPoint("TOPLEFT", 0, 0)
 
-	-- one row: the type filter, the search filling what's left, Show Duplicates, and the page arrows
+	-- one row: the type filter, the search filling what's left, Show Duplicates, and the page arrows. A narrow view
+	-- has the search on a row of its own above the others.
 	iv.next = S.Button(iv, ">", "secondary", 28, function()
 		iv.page = (iv.page or 1) + 1
 		TransmogUI.Refresh()
 	end, "Next page.")
-	iv.next:SetPoint("TOPRIGHT", 0, 0)
 	iv.pageText = S.Text(iv, "small", C.muted)
 	iv.pageText:SetWidth(PAGE_TEXT_W)
 	iv.pageText:SetJustifyH("CENTER")
@@ -1263,8 +1265,6 @@ local function createItems(width, height)
 		option(T.DUPLICATES))
 	iv.dupes:SetPoint("RIGHT", iv.prev, "LEFT", -PAD, 0)
 	iv.search = S.Input(iv, "SynastriaCompanionTransmogSearch", 200, "Search Appearances", 63)
-	iv.search:SetPoint("LEFT", iv.filter, "RIGHT", GAP, 0)
-	iv.search:SetPoint("RIGHT", iv.dupes, "LEFT", -PAD, 0)
 	iv.search:HookScript("OnTextChanged", function(self, user)
 		if user then
 			iv.searchText = self:GetText()
@@ -1274,10 +1274,27 @@ local function createItems(width, height)
 	iv.search:SetScript("OnEnterPressed", iv.search.ClearFocus)
 
 	iv.cells = {}
-	function iv.fit(w, h) fitGrid(iv, w, h, newCell) end
-	iv.fit(width, height)
 	iv.empty = S.Text(iv, "normal", C.muted)
-	iv.empty:SetPoint("TOP", 0, -GRID_TOP - 60)
+	function iv.fit(w, h)
+		local narrow = w < NARROW_VIEW
+		local rowY = narrow and GRID_TOP or 0
+		if iv.narrow ~= narrow then
+			iv.narrow = narrow
+			iv.filter:SetPoint("TOPLEFT", 0, -rowY)
+			iv.next:SetPoint("TOPRIGHT", 0, -rowY)
+			iv.search:ClearAllPoints()
+			if narrow then
+				iv.search:SetPoint("TOPLEFT", 0, 0)
+				iv.search:SetPoint("TOPRIGHT", 0, 0)
+			else
+				iv.search:SetPoint("LEFT", iv.filter, "RIGHT", GAP, 0)
+				iv.search:SetPoint("RIGHT", iv.dupes, "LEFT", -PAD, 0)
+			end
+			iv.empty:SetPoint("TOP", 0, -rowY - GRID_TOP - 60)
+		end
+		fitGrid(iv, w, h, newCell, rowY + GRID_TOP)
+	end
+	iv.fit(width, height)
 	iv:EnableMouseWheel(true)
 	iv:SetScript("OnMouseWheel", function(_, delta)
 		iv.page = (iv.page or 1) - delta
@@ -1354,18 +1371,29 @@ local function createDetail(sv, width, height)
 	dv.putOn = S.Button(dv.content, "Put On Selected", "primary", width - 2 * PAD, function() putOn() end,
 		"Put the checked pieces on this look. Other slots keep what they have.")
 	dv.putOn:SetPoint("BOTTOMLEFT", PAD, PAD)
+	-- a narrow one leaves out the slots, which the items' tooltips name, for the items' names
+	function dv.fit(w, h, narrow)
+		dv:SetSize(w, h)
+		dv.putOn:SetWidth(w - 2 * PAD)
+		for _, row in ipairs(dv.rows) do
+			row:SetWidth(w - 2 * PAD)
+			if narrow then row.slotText:Hide() else row.slotText:Show() end
+			row.name:SetPoint("LEFT", narrow and row.icon or row.slotText, "RIGHT", narrow and GAP or 4, 0)
+		end
+	end
 	dv.content:Hide()
 	return dv
 end
 
-local SET_DETAIL_W = 280
+local SET_DETAIL_W, NARROW_DETAIL_W = 280, 240
 
 local function createSets(width, height)
 	local sv = CreateFrame("Frame", nil, panel)
 	sv:SetSize(width, height)
 	local listW = width - SET_DETAIL_W - GAP
 	sv.detail = createDetail(sv, SET_DETAIL_W, height)
-	-- the search on a row of its own across the list, then the filters, the class one taking the spare width
+	-- the search on a row of its own across the list, then the filters, the class one taking the spare width; a narrow
+	-- view gives the class a row of its own too
 	sv.search = S.Input(sv, "SynastriaCompanionTransmogSetSearch", listW, "Search Sets", 40)
 	sv.search:SetPoint("TOPLEFT", 0, 0)
 	sv.search:HookScript("OnTextChanged", function(self, user)
@@ -1390,7 +1418,6 @@ local function createSets(width, height)
 	local armors = { { value = 0, text = "Any Armor" } }
 	for id = 1, 4 do armors[#armors + 1] = { value = id, text = T.ARMOR_TYPES[id] } end
 	sv.armor:SetOptions(armors)
-	sv.armor:SetPoint("LEFT", sv.class, "RIGHT", GAP, 0)
 	sv.kind = S.Dropdown(sv, KIND_W, function(value)
 		state.setKind = value
 		TransmogUI.Refresh()
@@ -1441,14 +1468,26 @@ local function createSets(width, height)
 	end
 	hookRows()
 	function sv.fit(w, h)
-		listW = w - SET_DETAIL_W - GAP
+		local narrow = w < NARROW_VIEW
+		local detailW = narrow and NARROW_DETAIL_W or SET_DETAIL_W
+		listW = w - detailW - GAP
+		top = (narrow and 3 or 2) * (CONTROL_H + GAP)
 		sv:SetSize(w, h)
-		sv.detail:SetHeight(h)
+		sv.detail.fit(detailW, h, narrow)
 		sv.search:SetWidth(listW)
-		sv.class:SetWidth(listW - ARMOR_W - KIND_W - 2 * GAP)
+		sv.class:SetWidth(narrow and listW or listW - ARMOR_W - KIND_W - 2 * GAP)
+		sv.armor:ClearAllPoints()
+		if narrow then
+			sv.armor:SetPoint("TOPLEFT", sv.class, "BOTTOMLEFT", 0, -GAP)
+		else
+			sv.armor:SetPoint("LEFT", sv.class, "RIGHT", GAP, 0)
+		end
+		sv.kind:SetWidth(narrow and listW - ARMOR_W - GAP or KIND_W)
+		sv.table.frame:SetPoint("TOPLEFT", 0, -top)
 		sv.table:SetSize(listW, h - top)
 		hookRows()
 	end
+	sv.fit(width, height)
 	sv:Hide()
 	return sv
 end
@@ -1623,7 +1662,6 @@ local function create(parent, width, height)
 	-- what the selected slot is set to now, which may not be on the page shown
 	panel.pick = S.Text(panel, "small")
 	panel.pick:SetPoint("LEFT", panel.title, "RIGHT", GAP, 0)
-	panel.pick:SetPoint("RIGHT", panel.import, "LEFT", -PAD, 0)
 	panel.pick:SetJustifyH("LEFT")
 	panel.pick:SetWordWrap(false)
 
@@ -1635,10 +1673,19 @@ local function create(parent, width, height)
 	panel.saved = createSaved(rightW, viewH)
 	panel.saved:SetPoint("TOPLEFT", rightX, -viewTop)
 	createFooter()
+	-- Import follows Export, and the current pick runs up to the first button on its row
+	local function fitButtons(viewW)
+		local narrow = viewW < NARROW_VIEW
+		panel.export:ClearAllPoints()
+		panel.export:SetPoint("RIGHT", narrow and panel.useEquipped or panel.activate, "LEFT", -GAP, 0)
+		panel.pick:SetPoint("RIGHT", narrow and panel.activate or panel.import, "LEFT", -PAD, 0)
+	end
+	fitButtons(rightW)
 	-- the cells follow at once; once the size settles they fill in and their models are framed again
 	function panel.fit(w, h)
 		local viewW = w - rightX - PAD
 		viewH = h - top - footerH
+		fitButtons(viewW)
 		doll.fit(viewH)
 		for _, view in ipairs({ panel.items, panel.sets, panel.saved }) do view.fit(viewW, viewH) end
 		panel.items.cellsKey = nil
@@ -1669,6 +1716,7 @@ SC.Window.AddScreen({
 	label = "Transmog",
 	iconSpell = T.SPELL,
 	size = { WINDOW_W, WINDOW_H },
+	minWidth = MIN_WINDOW_W,
 	create = create,
 	show = show,
 	spell = T.SPELL,

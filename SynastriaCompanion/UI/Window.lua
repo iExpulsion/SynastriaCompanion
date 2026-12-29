@@ -115,6 +115,11 @@ local function sizeKey(screen)
 	return screen.size and screen.key or "shared"
 end
 
+-- The narrowest the window gets on a screen: the default, or the screen's own minWidth where there's room for it.
+local function minWidth(screen, roomW)
+	return math.max(W, math.min(screen.minWidth or W, roomW))
+end
+
 -- How big the window is on a screen: as the player dragged it, else the screen's own size or the default; never
 -- bigger than the room, though never smaller than the default.
 local function sizeFor(screen, f)
@@ -126,7 +131,7 @@ local function sizeFor(screen, f)
 		w, h = screen.size[1], screen.size[2]
 	end
 	local roomW, roomH = roomFor(f)
-	return math.floor(math.max(W, math.min(w, roomW))), math.floor(math.max(H, math.min(h, roomH)))
+	return math.floor(math.max(minWidth(screen, roomW), math.min(w, roomW))), math.floor(math.max(H, math.min(h, roomH)))
 end
 
 -- The default spot is the style kit's, top middle of the screen, shared with Build Suite and Rotation Assist.
@@ -295,7 +300,7 @@ local function createSizer(f, edge)
 	f.sizer = S.Sizer(f, {
 		limits = function()
 			local roomW, roomH = roomFor(f)
-			return W + 2 * edge, H + 2 * edge, roomW + 2 * edge, roomH + 2 * edge
+			return minWidth(find(current), roomW) + 2 * edge, H + 2 * edge, roomW + 2 * edge, roomH + 2 * edge
 		end,
 		onStart = function() SC.SecureCast.SetSuspended(true) end,
 		onStop = function(width, height)
