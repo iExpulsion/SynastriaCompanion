@@ -252,10 +252,10 @@ local function newOption(parent, width)
 	return row
 end
 
-local function newAbility(parent)
+-- A spell's icon to click in the details.
+local function newIcon(parent)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(ICON, ICON)
-	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	S.Panel(b, { 0, 0, 0, 1 }, C.border)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetPoint("TOPLEFT", 1, -1)
@@ -263,6 +263,38 @@ local function newAbility(parent)
 	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	local hover = S.Solid(b, "HIGHLIGHT", { 1, 1, 1, 0.15 })
 	hover:SetAllPoints(b.icon)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
+end
+
+-- One of a Hunter's pet aspects: a click turns it on or off, once that kind of beast has been tamed.
+local function newAspect(parent)
+	local b = newIcon(parent)
+	b:SetScript("OnClick", function(self)
+		local a = self.aspect
+		if a.tamed or a.on then
+			Perks.TogglePetAspect(a.index)
+			PlaySound(a.on and "igMainMenuOptionCheckBoxOff" or "igMainMenuOptionCheckBoxOn")
+			PerksUI.Refresh(true)
+		end
+	end)
+	b:SetScript("OnEnter", function(self)
+		local a = self.aspect
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetHyperlink("spell:" .. a.spell)
+		if a.exotic then GameTooltip:AddLine("This is an exotic beast and needs the Beast Mastery talent.", 1, 0.2, 1, true) end
+		if not a.tamed then GameTooltip:AddLine("You haven't tamed this kind of beast yet.", 1, 0.2, 0.2, true) end
+		if a.tamed or a.on then
+			GameTooltip:AddLine(a.on and "Click to turn it off." or "Click to turn it on.", 0.6, 0.6, 0.66, true)
+		end
+		GameTooltip:Show()
+	end)
+	return b
+end
+
+local function newAbility(parent)
+	local b = newIcon(parent)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b:SetScript("OnClick", function(self, mouse)
 		local clear = mouse == "RightButton"
 		Perks.SetAbility(self.perk, not clear and self.spell or nil)
@@ -277,7 +309,6 @@ local function newAbility(parent)
 		GameTooltip:AddLine("Left-click to choose it, right-click to clear the choice.", 0.6, 0.6, 0.66, true)
 		GameTooltip:Show()
 	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	return b
 end
 
@@ -340,6 +371,17 @@ local function renderDetail()
 				fs:Hide()
 			end
 		end
+		-- icons in rows across the pane, starting at y
+		local perRow = math.max(1, math.floor((width + ICON_GAP) / (ICON + ICON_GAP)))
+		local function placeIcon(b, i)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", PAD + ((i - 1) % perRow) * (ICON + ICON_GAP),
+				-(y + math.floor((i - 1) / perRow) * (ICON + ICON_GAP)))
+			b:Show()
+		end
+		local function endIcons(count)
+			y = y + math.ceil(count / perRow) * (ICON + ICON_GAP) + PAD
+		end
 
 		section(d.currentHead, d.current, rank and ("Rank %d (Current)"):format(rank) or "", rank and Perks.Description(id, rank))
 		local nextRank = (rank or 0) + 1
@@ -360,7 +402,6 @@ local function renderDetail()
 			d.abilityName:SetText(spell and (GetSpellInfo(spell) or tostring(spell)) or S.Hex(C.muted, "None Chosen"))
 			d.abilityName:Show()
 			y = y + 18
-			local perRow = math.max(1, math.floor((width + ICON_GAP) / (ICON + ICON_GAP)))
 			for i, a in ipairs(abilities) do
 				local b = pooled(d.abilities, i, function() return newAbility(d.child) end)
 				local chosen = spell == a.spell
@@ -368,14 +409,11 @@ local function renderDetail()
 				b.icon:SetTexture(spellIcon(a.spell))
 				b.icon:SetDesaturated(spell ~= nil and not chosen)
 				b:SetBackdropBorderColor(unpack(chosen and C.accent or C.border))
-				b:ClearAllPoints()
-				b:SetPoint("TOPLEFT", PAD + ((i - 1) % perRow) * (ICON + ICON_GAP),
-					-(y + math.floor((i - 1) / perRow) * (ICON + ICON_GAP)))
-				b:Show()
+				placeIcon(b, i)
 			end
 			if #abilities > 0 then
 				d.choose:Hide()
-				y = y + math.ceil(#abilities / perRow) * (ICON + ICON_GAP) + PAD
+				endIcons(#abilities)
 			else
 				d.choose.perk = id
 				d.choose:ClearAllPoints()
@@ -389,6 +427,34 @@ local function renderDetail()
 			d.choose:Hide()
 		end
 		for i = #abilities + 1, #d.abilities do d.abilities[i]:Hide() end
+
+		-- a Hunter's pet aspects, as icons in place of the option that opens the game's window for them
+		local options, aspects = {}, {}
+		for _, o in ipairs(Perks.Options(id)) do
+			if o.pets then aspects = Perks.PetAspects() else options[#options + 1] = o end
+		end
+		if #aspects > 0 then
+			local names, limit = {}, Perks.PetAspectLimit(id)
+			for _, a in ipairs(aspects) do
+				if a.on then names[#names + 1] = ((GetSpellInfo(a.spell) or tostring(a.spell)):gsub("^Aspect: ", "")) end
+			end
+			section(d.petHead, d.pet, "Pet Aspects   " .. S.Hex(#names > limit and C.warn or C.muted, ("%d / %d"):format(#names, limit)),
+				#names > 0 and table.concat(names, ", ") or S.Hex(C.muted, "None Chosen"))
+			y = y - PAD + ICON_GAP
+			for i, a in ipairs(aspects) do
+				local b = pooled(d.aspects, i, function() return newAspect(d.child) end)
+				b.aspect = a
+				b.icon:SetTexture(spellIcon(a.spell))
+				b.icon:SetDesaturated(not a.tamed)
+				b:SetAlpha((a.on or a.tamed) and 1 or 0.5)
+				b:SetBackdropBorderColor(unpack(a.on and C.accent or C.border))
+				placeIcon(b, i)
+			end
+			endIcons(#aspects)
+		else
+			section(d.petHead, d.pet)
+		end
+		for i = #aspects + 1, #d.aspects do d.aspects[i]:Hide() end
 
 		local set = Perks.SetOf(id)
 		if set then
@@ -406,7 +472,6 @@ local function renderDetail()
 			section(d.setHead, d.set)
 		end
 
-		local options = Perks.Options(id)
 		local toggles, actions = 0, 0
 		if #options > 0 then header(d.optionHead, "Options") else d.optionHead:Hide() end
 		for _, o in ipairs(options) do
@@ -586,7 +651,7 @@ local function createDetail(width, height)
 	end, "Shared Perks holds the Misc perks every character's loadouts apply. Save this perk there as it is now, on or off, with its options.")
 	d.share:SetPoint("TOPRIGHT", -PAD, -TOGGLE_Y)
 
-	for _, key in ipairs({ "current", "next", "max", "synergy", "set", "task", "info" }) do
+	for _, key in ipairs({ "current", "next", "max", "synergy", "pet", "set", "task", "info" }) do
 		d[key .. "Head"] = S.Text(child, "normal", C.heading)
 		d[key] = S.Text(child, "small")
 		d[key]:SetJustifyH("LEFT")
@@ -597,7 +662,7 @@ local function createDetail(width, height)
 		Perks.ChooseAbility(self.perk, function() PerksUI.Refresh(true) end)
 	end, "Pick the ability this perk improves.")
 	d.optionHead = S.Text(child, "normal", C.heading)
-	d.options, d.actions, d.abilities = {}, {}, {}
+	d.options, d.actions, d.abilities, d.aspects = {}, {}, {}, {}
 	return d
 end
 

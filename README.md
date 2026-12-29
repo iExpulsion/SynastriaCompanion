@@ -79,8 +79,9 @@ each. The group heading shows how many party members are on the same kind of tas
 Click a perk for its details: the effect at your rank and the next one, how it works with other perks, its set and
 which set bonuses are active, the ability it improves, its options, and **How to Unlock** or **How to Upgrade** with
 your progress. For a Druid's "Master of" perks, which improve one ability you pick, click an icon to choose
-the ability, or right-click to clear the choice.
-Options and abilities change anywhere.
+the ability, or right-click to clear the choice. The Beastmaster Hunter set's perks show your pet's aspects the same
+way: click one to turn it on or off, for the kinds of beast you've tamed.
+Options, abilities and pet aspects change anywhere.
 
 Perks are activated and deactivated at an innkeeper, as in the game: talk to one and pick **Manage Perks**, and
 the **Activate** button (or a right-click on the perk) works until you close the window. The View Perks spell opens the

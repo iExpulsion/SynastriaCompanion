@@ -22,6 +22,8 @@ would be missing.
 
 - **Druid Ability Icons:** The Druid perks that improve one ability you pick, like Master of Precision, show an icon for
   each ability. Click one to choose it, or right-click to clear the choice, without opening the game's picker.
+- **Hunter Pet Aspects:** The Beastmaster Hunter set's perks show every pet aspect as an icon, with the ones you've
+  chosen and how many your set bonuses allow. Click one to turn it on or off. Beasts you haven't tamed are dimmed.
 - **Set Groups:** Perks in a set are listed together under the set's name, with how many count toward its bonuses.
   Hover the name to see the bonuses.
 - **Easier to Scan:** Category counts and ranks line up on the right, an arrow shows whether a category is open, and

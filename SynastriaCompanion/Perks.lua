@@ -245,7 +245,8 @@ function Perks.Options(id)
 		local opt = info[i]
 		if opt and opt.n ~= "NULL" and (not opt.cond or opt.cond()) and (not opt.cl or CustomIsClass(opt.cl)) then
 			if opt.b then
-				list[#list + 1] = { index = i, name = opt.n, tip = opt.t, run = opt.b }
+				list[#list + 1] = { index = i, name = opt.n, tip = opt.t, run = opt.b,
+					pets = opt.n == "Pet Aspects" and GetHunterBM ~= nil and ChangeHunterBM ~= nil }
 			else
 				list[#list + 1] = { index = i, name = opt.n, tip = opt.t, group = opt.grp, required = (opt.grp or 0) >= 256,
 					on = bit.band(have, bit.lshift(1, i - 1)) ~= 0 }
@@ -289,6 +290,45 @@ end
 -- Chooses an ability for the perk, or clears the choice with nil. Works anywhere, like the game's picker.
 function Perks.SetAbility(id, spell)
 	if ChangeDruidSpec then ChangeDruidSpec(id, spell or 0) end
+end
+
+-- The aspects a Hunter's pet can have, one per kind of beast; a perk set's bonuses allow one, then more. Exotic beasts
+-- need the Beast Mastery talent.
+local ASPECT_COUNT, ASPECT_FIRST_SPELL = 32, 80414
+local ASPECT_EXOTIC = { [7] = true, [8] = true, [11] = true, [19] = true, [22] = true, [24] = true, [32] = true }
+local ASPECTS_TAMED_LOW, ASPECTS_TAMED_HIGH = 1303, 1304
+local ASPECT_LIMIT_BONUSES = { [1303] = true, [1305] = true }
+
+-- Every pet aspect, as { index, spell, tamed, on, exotic }. Only tamed kinds can be chosen.
+function Perks.PetAspects()
+	local list = {}
+	local low, high = GetCustomGameData(24, ASPECTS_TAMED_LOW) or 0, GetCustomGameData(24, ASPECTS_TAMED_HIGH) or 0
+	local tamed, chosen = bit.bor(bit.lshift(high, 16), low), GetHunterBM()
+	for i = 1, ASPECT_COUNT do
+		local mask = bit.lshift(1, i - 1)
+		list[i] = { index = i, spell = ASPECT_FIRST_SPELL + i - 1, exotic = ASPECT_EXOTIC[i] == true,
+			tamed = bit.band(tamed, mask) ~= 0, on = bit.band(chosen, mask) ~= 0 }
+	end
+	return list
+end
+
+-- Turns a pet aspect on or off. Works anywhere, like the game's window.
+function Perks.TogglePetAspect(index)
+	local mask, chosen = bit.lshift(1, index - 1), GetHunterBM()
+	ChangeHunterBM(bit.band(chosen, mask) ~= 0 and chosen - mask or bit.bor(chosen, mask))
+end
+
+-- How many pet aspects the perk's set allows now.
+function Perks.PetAspectLimit(id)
+	local set, limit = Perks.SetOf(id), 0
+	local _, count = Perks.SetMembers(set or {})
+	for _, b in ipairs(set and set.bonus or {}) do
+		if ASPECT_LIMIT_BONUSES[b.perkid] and count >= (b.count or 0) then
+			local amounts = IsPerkDouble and IsPerkDouble(b.perkid, true) and b.amounts2 or b.amounts or {}
+			limit = math.max(limit, GetModifiedPerkValue(amounts[1] or 0, b.perkid, 1))
+		end
+	end
+	return limit
 end
 
 -- Synastria Build Suite ships the same ability list, so with both on only its copy stays in memory.
