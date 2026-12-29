@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.18.0
+
+**Restart the game fully after updating.** A /reload doesn't load the new files, so the Warp screen would be missing.
+
+### Warp
+
+- **New Screen:** All your warps are on one board, by name and continent, with a border color for Learned, Mastered and
+  Attuned. Click one to go there, in combat too, or search to find it.
+- **Favorites:** Right-click a warp to keep it in a row above the board, on every character.
+- **Mark:** Make where you stand the landing spot for a zone whose warp you've mastered.
+- **World Map Button:** The game's world map has a Warp button at the bottom for the zone it shows. In a dungeon or raid,
+  it takes you to the zone outside. You can turn it off on the Warp screen, and it stays hidden while ScootsWarpMap is on.
+
+### Window
+
+- **Resizing:** Drag the window's bottom right corner to make it any size, down to 560 by 600. Every screen fills the
+  room and rearranges itself as the window narrows.
+- **Larger to Start:** The window now opens at 1230 by 760 instead of 900 by 600, or smaller if your screen lacks the
+  room. Drag the corner if you'd like it smaller. Transmog shares this size, so the window no longer changes when you
+  open it.
+- **Window Settings:** The new **Window** button in the title bar sets the anchor, position, size and scale by numbers,
+  and **Lock Window** stops accidental dragging. Snap to Pixels moved here, and Scale replaces the Size menu.
+- **Compact Sidebar:** The arrow at the bottom of the sidebar shrinks it to icons, giving the screens more room.
+- **New Order:** The sidebar's screens are now grouped under Character, Attuning, Items and World.
+
+### Auto Loot
+
+- **Reorder Conditions:** Drag a condition by the dots on its left to move it. The order matters for rules that match the
+  first condition and any other.
+
 ## 1.17.0
 
 **Restart the game fully after updating.** A /reload doesn't load the new files, so loadouts and the ability icons
