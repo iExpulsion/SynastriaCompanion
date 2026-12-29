@@ -12,6 +12,8 @@ local C = S.colors
 
 local W, H = 900, 600
 local TITLE_H, SIDEBAR_W, NAV_H, SECTION_H = 36, 170, 30, 20
+-- the sidebar with icons alone: an icon's room between the widest skin's insets
+local COMPACT_W = 46
 Window.CONTENT_W, Window.CONTENT_H = W - SIDEBAR_W, H - TITLE_H
 
 local frame
@@ -166,6 +168,44 @@ local function createTitleBar(f, edge)
 	f.gameWindow:SetPoint("RIGHT", close, "LEFT", -S.GAP, 0)
 end
 
+local function sidebarWidth()
+	return SC.db.compactSidebar and COMPACT_W or SIDEBAR_W
+end
+
+-- Lays the sidebar out with its names, or compact: icons alone, a rule in place of each section's heading.
+local function layoutSidebar()
+	local compact = SC.db.compactSidebar
+	local width = sidebarWidth()
+	local edge = S.metrics.edge
+	frame.side:SetWidth(width)
+	frame.main:SetPoint("TOPLEFT", edge + width, -edge - TITLE_H)
+	for _, heading in ipairs(frame.headings) do
+		if compact then
+			heading.label:Hide()
+			heading.rule:Hide()
+			heading.divider:Show()
+		else
+			heading.label:Show()
+			heading.rule:Show()
+			heading.divider:Hide()
+		end
+	end
+	for _, b in ipairs(frame.nav) do
+		b:SetWidth(width - 2 * (1 + S.metrics.navInset))
+		b.icon:ClearAllPoints()
+		if compact then
+			b.label:Hide()
+			b.icon:SetPoint("CENTER")
+		else
+			b.label:Show()
+			b.icon:SetPoint("LEFT", b.iconX, 0)
+		end
+	end
+	frame.compactButton:SetText(compact and "»" or "«")
+	frame.compactButton.tooltipText = compact and "Show the screens' names in the sidebar."
+		or "Shrink the sidebar to its icons, for a narrower window."
+end
+
 local function createSidebar(f, edge)
 	local side = CreateFrame("Frame", nil, f)
 	side:SetPoint("TOPLEFT", edge, -edge - TITLE_H)
@@ -176,12 +216,20 @@ local function createSidebar(f, edge)
 	f.side = side
 	local inset = 1 + S.metrics.navInset
 
-	f.nav = {}
+	f.nav, f.headings = {}, {}
 	local y, section = S.GAP, nil
 	for i, screen in ipairs(Window.Ordered()) do
 		if screen.section ~= section then
 			section = screen.section
-			S.SectionHeading(side, section or "", inset + S.PAD - 1, -y - (i > 1 and S.GAP or 0) - 4)
+			local top = -y - (i > 1 and S.GAP or 0) - 4
+			local heading = {}
+			heading.label, heading.rule = S.SectionHeading(side, section or "", inset + S.PAD - 1, top)
+			heading.divider = CreateFrame("Frame", nil, side)
+			heading.divider:SetPoint("TOPLEFT", inset + 4, top)
+			heading.divider:SetPoint("TOPRIGHT", -inset - 4, top)
+			heading.divider:SetHeight(SECTION_H / 2 - 4)
+			if i > 1 then S.Rule(heading.divider, "BOTTOM") end
+			f.headings[#f.headings + 1] = heading
 			y = y + (i > 1 and S.GAP or 0) + SECTION_H
 		end
 		local b = CreateFrame("Button", nil, side)
@@ -192,12 +240,19 @@ local function createSidebar(f, edge)
 		y = y + NAV_H
 		S.NavEntry(b, screen.label, Window.ScreenIcon(screen))
 		b.screen = screen
+		b.iconX = select(4, b.icon:GetPoint()) or S.PAD
+		b:SetScript("OnEnter", function(self)
+			if SC.db.compactSidebar then S.ShowTip(self, "ANCHOR_RIGHT", { title = screen.label }) end
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		b:SetScript("OnClick", function() Window.Open(screen.key) end)
 		-- a screen that needs its spell cast gets it cast by the same click
 		SC.SecureCast.Overlay(b, { spell = function() return SC.SecureCast.ScreenSpell(screen) end,
 			onClick = function() Window.Open(screen.key) end })
 		f.nav[i] = b
 	end
+	f.compactButton = S.Button(side, "", "ghost", 28, function() Window.SetCompact(not SC.db.compactSidebar) end)
+	f.compactButton:SetPoint("BOTTOMRIGHT", -(COMPACT_W - 28) / 2, S.GAP + S.metrics.navInset)
 end
 
 local function create()
@@ -205,8 +260,8 @@ local function create()
 	local f = CreateFrame("Frame", "SynastriaCompanionFrame", UIParent)
 	frame = f
 	local edge = S.metrics.edge
-	f:SetSize(W + 2 * edge, H + 2 * edge)
-	f.windowW, f.windowH = W, H
+	f.windowW, f.windowH = W - SIDEBAR_W + sidebarWidth(), H
+	f:SetSize(f.windowW + 2 * edge, H + 2 * edge)
 	-- the game's panel layer, with the bags and the auction house: whichever was clicked or opened last is on top
 	f:SetFrameStrata("MEDIUM")
 	f:SetToplevel(true)
@@ -224,8 +279,8 @@ local function create()
 	createTitleBar(f, edge)
 	createSidebar(f, edge)
 	f.main = CreateFrame("Frame", nil, f)
-	f.main:SetPoint("TOPLEFT", edge + SIDEBAR_W, -edge - TITLE_H)
 	f.main:SetPoint("BOTTOMRIGHT", -edge, edge)
+	layoutSidebar()
 	f.panels = {}
 
 	f:SetScript("OnShow", function() PlaySound("igCharacterInfoOpen") end)
@@ -251,6 +306,19 @@ function Window.Resize(w, h)
 	end
 end
 
+-- Shrinks the sidebar to its icons, or shows the names again. The window's width changes with it, so the screens
+-- keep theirs.
+function Window.SetCompact(on)
+	SC.db.compactSidebar = on and true or false
+	if frame then
+		S.Dismiss()
+		GameTooltip:Hide()
+		layoutSidebar()
+		local panel = frame.panels[current]
+		if panel then Window.Resize(panel.contentW + sidebarWidth(), panel.windowH) end
+	end
+end
+
 -- Shows the window on a screen (default: the last one), passing the rest on to that screen.
 function Window.Open(key, ...)
 	frame = frame or create()
@@ -268,10 +336,10 @@ function Window.Open(key, ...)
 		local w, h = sizeFor(screen, frame)
 		panel = screen.create(frame.main, w - SIDEBAR_W, h - TITLE_H)
 		panel:SetAllPoints(frame.main)
-		panel.windowW, panel.windowH = w, h
+		panel.contentW, panel.windowH = w - SIDEBAR_W, h
 		frame.panels[current] = panel
 	end
-	Window.Resize(panel.windowW, panel.windowH)
+	Window.Resize(panel.contentW + sidebarWidth(), panel.windowH)
 	if SC.Hooks.HasOriginal(current) then frame.gameWindow:Show() else frame.gameWindow:Hide() end
 	paintNav()
 	frame:Show()
