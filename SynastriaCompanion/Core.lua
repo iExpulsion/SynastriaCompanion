@@ -38,7 +38,7 @@ local DEFAULTS = {
 -- What other addons may use, as SynastriaCompanion.API. Look it up when needed, since Companion may not be
 -- installed or may load later. Fields are only ever added, and version goes up when they are. It stays in this
 -- file: the client reads the .toc only at startup, so a new file would be skipped by a /reload after an update.
-local API = { version = 2 }
+local API = { version = 3 }
 SC.API = API
 
 -- True while Companion's window is open.
@@ -61,6 +61,23 @@ end
 -- Closes Companion's window. Since version 2.
 function API.Close()
 	SC.Window.Close()
+end
+
+-- For Synastria Build Suite, which has the same three. Since version 3.
+-- Joins its Shared Perks list with Companion's and returns the one table both then use, or nil if it's too early (or
+-- the loadout files are missing, after an update and only a /reload).
+function API.ShareMiscPerks(records)
+	return SC.PerkLoadouts and SC.PerkLoadouts.JoinShared(records)
+end
+
+-- Tells Companion the shared list changed.
+function API.MiscPerksChanged()
+	if SC.Perks.onChange then SC.Perks.onChange() end
+end
+
+-- The affix list and the same by ID, if Companion has read them already.
+function API.AffixList()
+	if SC.Affixes then return SC.Affixes.List() end
 end
 
 function SC:Print(fmt, ...)

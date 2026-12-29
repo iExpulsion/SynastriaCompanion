@@ -92,7 +92,8 @@ Misc perks aren't part of a loadout. They're kept in **Shared Perks**, one list 
 applies too. Saving a loadout adds any Misc perks and options the list doesn't have yet, on or off, so a class's own
 perks, like a Shaman's Automatic Totems, join it the first time you save on that class. Until then they're left alone.
 To change what the list holds, click **Update Shared** in a Misc perk's details, or pick Shared Perks in the menu and
-click **Use Current** to take all of this character's at once.
+click **Use Current** to take all of this character's at once. If you also use Synastria Build Suite, both addons use
+the same Shared Perks.
 
 ### Transmog
 
@@ -339,7 +340,7 @@ end
 | `API.Open(screen, ...)` | Opens the window on a screen, by its `/scomp` name (`"bank"`, `"lootdb"`, ...), and returns `true`; the rest goes to the screen as the game's open function would get it (an item ID for `"lootdb"`) |
 | `API.Close()` | Closes the window |
 | `API.IsShown()` | `true` while the window is open |
-| `API.version` | 2; goes up when calls are added |
+| `API.version` | 3; goes up when calls are added |
 
 ## Credits
 

@@ -3,9 +3,13 @@ local SC = NS.SC
 
 -- Perk loadouts: the character's active perks with their options and chosen abilities, saved by name in
 -- SC.db.perkLoadouts[guid][name] = { name, perks = { { id, opt, spell } } }.
--- Misc perks stay out of them. They live in Shared Perks, SC.db.sharedPerks[id] = { on, opt, known, spell }, which
--- every character's loadouts apply too. Some Misc perks and options belong to one class, so a perk without a record,
--- and an option bit missing from `known`, hasn't been chosen on any character that has it, and loading leaves it be.
+-- Misc perks stay out of them. They live in Shared Perks, SC.db.sharedPerks[id] = { on, opt, known, spell, at = when it
+-- was last chosen }, which every character's loadouts apply too. Some Misc perks and options belong to one class, so a
+-- perk without a record, and an option bit missing from `known`, hasn't been chosen on any character that has it, and
+-- loading leaves it be.
+-- Synastria Build Suite's builds use the same list. With both addons on, they share one table, so a change in either
+-- is there for both; each still saves it, since the game can't read the data of an addon that's off. Build Suite's
+-- Perks.lua has the same rules: change them together.
 local PL = {}
 SC.PerkLoadouts = PL
 
@@ -103,17 +107,69 @@ end
 
 -- Shared Perks -------------------------------------------------------------------------------------------------
 
+-- Merges `from` into `into`: the choice made last wins, and option bits only one side knows are kept.
+local function merge(into, from)
+	for id, theirs in pairs(from) do
+		local ours = into[id]
+		if not ours then
+			into[id] = theirs
+		elseif ours ~= theirs then
+			local newer, older = ours, theirs
+			if (theirs.at or 0) > (ours.at or 0) then newer, older = theirs, ours end
+			local missing = bit.bxor(older.known, bit.band(older.known, newer.known))
+			newer.opt = bit.bor(newer.opt, bit.band(older.opt, missing))
+			newer.known = bit.bor(newer.known, missing)
+			into[id] = newer
+		end
+	end
+end
+
+local joined = false
+
+local function buildSuite()
+	return _G.SynastriaBuildSuite and _G.SynastriaBuildSuite.API
+end
+
+-- The other addon's half of sharing the list: takes theirs in, and returns the table both use from then on. Nil
+-- before there's anything to share with.
+function PL.JoinShared(theirs)
+	local records
+	if SC.db and PerkMgrPerks then
+		records = SC.db.sharedPerks
+		if records ~= theirs then merge(records, theirs) end
+		joined = true
+	end
+	return records
+end
+
+-- The shared list: Build Suite's too once both addons and the perk data are there.
+function PL.Shared()
+	local api = not joined and PerkMgrPerks and buildSuite()
+	local records = api and api.ShareMiscPerks and api.ShareMiscPerks(SC.db.sharedPerks)
+	if records then
+		SC.db.sharedPerks = records
+		joined = true
+	end
+	return SC.db.sharedPerks
+end
+
+-- Lets Build Suite redraw after a change here.
+local function sharedChanged()
+	local api = buildSuite()
+	if api and api.MiscPerksChanged then api.MiscPerksChanged() end
+end
+
 -- Records the perk as it is now. Options this character can't see keep what another class chose; with `missing`,
 -- so does everything else already chosen.
 local function record(id, missing)
-	local all = SC.db.sharedPerks
+	local all = PL.Shared()
 	local r = all[id]
 	if not r then
 		r = { opt = 0, known = 0 }
 		all[id] = r
 	end
 	if r.on == nil or not missing then
-		r.on, r.spell = Perks.Active(id), Perks.Ability(id) or 0
+		r.on, r.spell, r.at = Perks.Active(id), Perks.Ability(id) or 0, time()
 	end
 	for _, o in ipairs(Perks.Options(id)) do
 		if not o.run and not (missing and has(r.known, o.index)) then
@@ -125,28 +181,32 @@ local function record(id, missing)
 	end
 end
 
+-- The Misc perks this character has a say in: learned ones it can use, and locked ones only while they're on.
 local function eachMisc(fn)
-	for id in pairs(PerkMgrPerks) do
-		if PL.IsMisc(id) and usable(id) then fn(id) end
+	for id, perk in pairs(PerkMgrPerks) do
+		if PL.IsMisc(id) and usable(id) and (Perks.Active(id) or (Perks.Rank(id) and not Perks.Locked(perk))) then fn(id) end
 	end
 end
 
 function PL.LearnShared()
 	eachMisc(function(id) record(id, true) end)
+	sharedChanged()
 end
 
 -- Makes Shared Perks match every Misc perk this character has. Other classes' perks stay.
 function PL.UseCurrentShared()
 	eachMisc(function(id) record(id) end)
+	sharedChanged()
 end
 
 function PL.Share(id)
 	record(id)
+	sharedChanged()
 end
 
 -- Whether Shared Perks already holds the perk as it is now.
 function PL.IsShared(id)
-	local r = SC.db.sharedPerks[id]
+	local r = PL.Shared()[id]
 	local same = r ~= nil and (r.on == Perks.Active(id) or Perks.Locked(PerkMgrPerks[id]))
 		and (r.spell or 0) == (Perks.Ability(id) or 0)
 	for _, o in ipairs(same and Perks.Options(id) or {}) do
@@ -199,7 +259,7 @@ function PL.Plan(loadout)
 	for id in pairs(active) do
 		local off
 		if PL.IsMisc(id) then
-			local r = SC.db.sharedPerks[id]
+			local r = PL.Shared()[id]
 			off = r ~= nil and not r.on
 		else
 			off = loadout ~= PL.SHARED and not want[id]
@@ -235,7 +295,7 @@ function PL.Plan(loadout)
 	end
 
 	local shared = {}
-	for id, r in pairs(SC.db.sharedPerks) do
+	for id, r in pairs(PL.Shared()) do
 		if usable(id) then shared[#shared + 1] = { id = id, on = r.on, opt = r.opt, known = r.known, spell = r.spell } end
 	end
 	table.sort(shared, byId)
