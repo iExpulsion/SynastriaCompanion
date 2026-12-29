@@ -77,8 +77,9 @@ shows its rank, or **Max** once it's fully ranked, and **Active** marks the acti
 each. The group heading shows how many party members are on the same kind of task, since they help it along.
 
 Click a perk for its details: the effect at your rank and the next one, how it works with other perks, its set and
-which set bonuses are active, the ability it grants, its options, and **How to Unlock** or **How to Upgrade** with
-your progress. For a perk that grants an ability, click an icon to choose one, or right-click to clear the choice.
+which set bonuses are active, the ability it improves, its options, and **How to Unlock** or **How to Upgrade** with
+your progress. For a Druid's "Master of" perks, which improve one ability you pick, click an icon to choose
+the ability, or right-click to clear the choice.
 Options and abilities change anywhere.
 
 Perks are activated and deactivated at an innkeeper, as in the game: talk to one and pick **Manage Perks**, and

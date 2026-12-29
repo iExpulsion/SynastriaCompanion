@@ -20,8 +20,8 @@ would be missing.
 
 ### Perks
 
-- **Ability Icons:** A perk that grants an ability shows an icon for each one you can pick. Click one to choose it, or
-  right-click to clear the choice, without opening the game's picker.
+- **Druid Ability Icons:** The Druid perks that improve one ability you pick, like Master of Precision, show an icon for
+  each ability. Click one to choose it, or right-click to clear the choice, without opening the game's picker.
 - **Set Groups:** Perks in a set are listed together under the set's name, with how many count toward its bonuses.
   Hover the name to see the bonuses.
 - **Easier to Scan:** Category counts and ranks line up on the right, an arrow shows whether a category is open, and

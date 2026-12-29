@@ -595,7 +595,7 @@ local function createDetail(width, height)
 	d.abilityName = S.Text(child, "small")
 	d.choose = S.Button(child, "Choose Ability", "secondary", 110, function(self)
 		Perks.ChooseAbility(self.perk, function() PerksUI.Refresh(true) end)
-	end, "Pick the ability this perk grants.")
+	end, "Pick the ability this perk improves.")
 	d.optionHead = S.Text(child, "normal", C.heading)
 	d.options, d.actions, d.abilities = {}, {}, {}
 	return d
