@@ -2,7 +2,8 @@ local _, NS = ...
 local SC = NS.SC
 
 -- Perk loadouts: the character's active perks with their options and chosen abilities, saved by name in
--- SC.db.perkLoadouts[guid][name] = { name, perks = { { id, opt, spell } } }.
+-- SC.db.perkLoadouts[guid][name] = { name, perks = { { id, opt, spell } }, pets = a Hunter's pet aspects as the game's
+-- mask, saved only while a perk set allows any }.
 -- Misc perks stay out of them. They live in Shared Perks, SC.db.sharedPerks[id] = { on, opt, known, spell, at = when it
 -- was last chosen }, which every character's loadouts apply too. Some Misc perks and options belong to one class, so a
 -- perk without a record, and an option bit missing from `known`, hasn't been chosen on any character that has it, and
@@ -67,14 +68,15 @@ end
 -- Saves the active perks under `name`, replacing a loadout of that name. Shared Perks learns the Misc perks and
 -- options it has no choice for yet.
 function PL.Save(name)
-	local perks = {}
+	local perks, pets = {}, nil
 	for id in pairs(activeSet()) do
 		if not PL.IsMisc(id) then
 			perks[#perks + 1] = { id = id, opt = GetCustomGameData(10, id) or 0, spell = Perks.Ability(id) or 0 }
+			if Perks.HasPetAspects(id) and Perks.PetAspectLimit(id) > 0 then pets = GetHunterBM() end
 		end
 	end
 	table.sort(perks, byId)
-	store()[name] = { name = name, perks = perks }
+	store()[name] = { name = name, perks = perks, pets = pets }
 	PL.LearnShared()
 	return store()[name]
 end
@@ -267,10 +269,27 @@ local function countIn(set, cat)
 	return n
 end
 
+-- The pet aspects that turn on or off to match the loadout's.
+local function planAspects(plan, loadout)
+	local usesPets = false
+	for _, w in ipairs(loadout.pets and loadout.perks or {}) do
+		usesPets = usesPets or (usable(w.id) and Perks.HasPetAspects(w.id))
+	end
+	for _, a in ipairs(usesPets and Perks.PetAspects() or {}) do
+		local want = has(loadout.pets, a.index)
+		if want ~= a.on then
+			plan.aspects[#plan.aspects + 1] = { spell = a.spell, on = want }
+			plan.pets = loadout.pets
+		end
+	end
+end
+
 -- What loading would change, without changing anything: { activate, deactivate = { IDs }, options = { { id, index,
--- on } }, spells = { { id, spell } }, skipped = { { id, reason } } }. PL.SHARED plans the Misc perks alone.
+-- on } }, spells = { { id, spell } }, aspects = { { spell, on } }, pets = the pet aspect mask to set, or nil, skipped =
+-- { { id, reason } } }. PL.SHARED plans the Misc perks alone.
 function PL.Plan(loadout)
-	local plan = { activate = {}, deactivate = {}, options = {}, spells = {}, skipped = {} }
+	local plan = { activate = {}, deactivate = {}, options = {}, spells = {}, aspects = {}, skipped = {} }
+	planAspects(plan, loadout)
 	local want, order = {}, {}
 	for _, w in ipairs(loadout.perks) do
 		if usable(w.id) then
@@ -337,13 +356,18 @@ function PL.NeedsInnkeeper(plan)
 	return #plan.activate + #plan.deactivate > 0
 end
 
+-- Pet aspects need their perk set active, so they wait for the innkeeper along with the perks.
+local function petsReady(plan)
+	return plan.pets ~= nil and (Perks.Writable() or not PL.NeedsInnkeeper(plan))
+end
+
 -- Whether loading would send anything right now.
 function PL.CanLoad(plan)
-	return #plan.options + #plan.spells > 0 or (PL.NeedsInnkeeper(plan) and Perks.Writable())
+	return #plan.options + #plan.spells > 0 or petsReady(plan) or (PL.NeedsInnkeeper(plan) and Perks.Writable())
 end
 
 function PL.Matches(plan)
-	return not PL.NeedsInnkeeper(plan) and #plan.options + #plan.spells + #plan.skipped == 0
+	return not PL.NeedsInnkeeper(plan) and #plan.options + #plan.spells + #plan.aspects + #plan.skipped == 0
 end
 
 -- The loadout the character's perks match now, or nil.
@@ -367,6 +391,7 @@ function PL.Load(plan)
 	end
 	for _, o in ipairs(plan.options) do Perks.SetOption(o.id, o.index, o.on) end
 	for _, s in ipairs(plan.spells) do ChangeDruidSpec(s.id, s.spell) end
+	if petsReady(plan) then ChangeHunterBM(plan.pets) end
 	if UpdatePerkMgr then UpdatePerkMgr() end
 	if Perks.onChange then Perks.onChange() end
 end

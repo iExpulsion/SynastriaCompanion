@@ -53,6 +53,10 @@ local function changeRows(plan)
 		end
 	end
 	for _, s in ipairs(plan.spells) do add(s.id, "Ability: " .. (GetSpellInfo(s.spell) or s.spell), C.warn) end
+	for _, a in ipairs(plan.aspects) do
+		rows[#rows + 1] = { perk = GetSpellInfo(a.spell) or "Aspect " .. a.spell, status = a.on and "Pet Aspect: On" or "Pet Aspect: Off",
+			color = C.warn }
+	end
 	for _, s in ipairs(plan.skipped) do add(s.id, "Skipped: " .. s.reason, C.muted) end
 	return rows
 end
@@ -352,7 +356,7 @@ local function create()
 		if userInput then Sheet.Render() end
 	end)
 	f.save = S.Button(nameRow, "Save", "secondary", BUTTON_W, save,
-		"Save your active perks, options and abilities under the name in the box. Replaces a loadout of that name.")
+		"Save your active perks, options, abilities and Hunter pet aspects under the name in the box. Replaces a loadout of that name.")
 	f.save:SetPoint("LEFT", f.name, "RIGHT", GAP, 0)
 	f.rename = S.Button(nameRow, "Rename", "secondary", BUTTON_W, rename, "Give the selected loadout the name in the box.")
 	f.rename:SetPoint("LEFT", f.save, "RIGHT", GAP, 0)

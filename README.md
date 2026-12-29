@@ -89,7 +89,8 @@ screen to look only. Opening [Synastria Build Suite](https://github.com/iExpulsi
 innkeeper keeps Companion out of its way, and builds still apply.
 
 **Loadouts**, at the top right, saves your active perks with their options and abilities under a name, for this
-character. Pick a loadout to see every change it would make, then click **Load**. Options and abilities change
+character. A Hunter's pet aspects are saved too while the Beastmaster Hunter set allows any, and change along with the
+perks. Pick a loadout to see every change it would make, then click **Load**. Options and abilities change
 anywhere, and the perks themselves at an innkeeper. The menu shows the name of the loadout your perks match.
 
 Misc perks aren't part of a loadout. They're kept in **Shared Perks**, one list for every character that each loadout

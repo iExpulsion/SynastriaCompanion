@@ -318,6 +318,13 @@ function Perks.TogglePetAspect(index)
 	ChangeHunterBM(bit.band(chosen, mask) ~= 0 and chosen - mask or bit.bor(chosen, mask))
 end
 
+function Perks.HasPetAspects(id)
+	for _, o in ipairs(Perks.Options(id)) do
+		if o.pets then return true end
+	end
+	return false
+end
+
 -- How many pet aspects the perk's set allows now.
 function Perks.PetAspectLimit(id)
 	local set, limit = Perks.SetOf(id), 0
