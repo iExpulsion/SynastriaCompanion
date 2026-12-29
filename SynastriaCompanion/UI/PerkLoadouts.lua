@@ -2,11 +2,12 @@ local _, NS = ...
 local SC = NS.SC
 
 -- The Perk Loadouts sheet: this character's loadouts under the account's Shared Perks, what loading the selected one
--- would change, and a name box to save the active perks or rename a loadout.
+-- would change (for Shared Perks, a checklist of the Misc perks), and a name box to save the active perks or rename a
+-- loadout.
 local Sheet = {}
 SC.PerkLoadoutSheet = Sheet
 
-local W, LIST_H, CHANGES_H, LABEL_W, BUTTON_W, SUMMARY_W, STATUS_W = 480, 128, 188, 44, 80, 130, 190
+local W, LIST_H, CHANGES_H, LABEL_W, BUTTON_W, SUMMARY_W, STATUS_W, CHECK_W = 480, 128, 188, 44, 80, 130, 190, 40
 local sheet
 -- selected: a loadout's name, or PL.SHARED
 local state = {}
@@ -56,6 +57,71 @@ local function changeRows(plan)
 	return rows
 end
 
+-- The Shared Perks checklist: each row with what loading would do to the perk, worded as in Build Suite's.
+local function checklistRows(plan)
+	local S, C = SC.Style, SC.Style.colors
+	local look, changes = {}, {}
+	local function add(id, text)
+		changes[id] = changes[id] or {}
+		table.insert(changes[id], text)
+	end
+	for _, id in ipairs(plan.activate) do look[id] = S.Hex(C.warn, "To Activate") end
+	for _, id in ipairs(plan.deactivate) do look[id] = S.Hex(C.bad, "To Deactivate") end
+	for _, s in ipairs(plan.skipped) do look[s.id] = S.Hex(C.muted, "Skipped: " .. s.reason) end
+	for _, change in ipairs(plan.options) do
+		for _, o in ipairs(SC.Perks.Options(change.id)) do
+			if o.index == change.index then add(change.id, o.name .. (change.on and ": On" or ": Off")) end
+		end
+	end
+	for _, s in ipairs(plan.spells) do add(s.id, "Ability: " .. (GetSpellInfo(s.spell) or s.spell)) end
+
+	local rows = SC.PerkLoadouts.SharedRows()
+	for _, row in ipairs(rows) do
+		local parts = {}
+		if look[row.id] then
+			parts[1] = look[row.id]
+		elseif row.on then
+			parts[1] = S.Hex(C.muted, "Active")
+		elseif not row.chosen and not row.locked then
+			parts[1] = S.Hex(C.muted, "Not Chosen")
+		end
+		row.changes = changes[row.id]
+		if row.changes then parts[#parts + 1] = S.Hex(C.warn, "Options Differ") end
+		row.status = table.concat(parts, S.Hex(C.muted, ", "))
+	end
+	return rows
+end
+
+local function checklistTooltip(tt, row)
+	tt:AddLine(row.name, 1, 1, 1)
+	local desc = SC.Perks.Description(row.id, SC.Perks.Rank(row.id) or 1)
+	if desc then tt:AddLine(desc, 1, 1, 1, true) end
+	if row.changes then
+		tt:AddLine("Loading changes:", 1, 0.82, 0)
+		for _, text in ipairs(row.changes) do tt:AddLine("  " .. text, 1, 1, 1, true) end
+	end
+	local hint
+	if row.locked then
+		hint = "This perk can't be activated or deactivated."
+	elseif row.chosen then
+		hint = "Checked perks are on for every character, unchecked ones off. Click to switch."
+	else
+		hint = "Not chosen yet, so loadouts leave it as it is. To have them turn it off, check it, then uncheck it."
+	end
+	tt:AddLine(hint, 0.6, 0.6, 0.66, true)
+	tt:AddLine("To change its options, set them in the perk's details and click Update Shared.", 0.6, 0.6, 0.66, true)
+end
+
+local function toggleShared(row)
+	if not row.locked then
+		local on = SC.PerkLoadouts.ToggleShared(row.id)
+		PlaySound(on and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
+		note()
+		Sheet.Render()
+		SC.PerksUI.Changed()
+	end
+end
+
 local function loadTip(loadout, plan)
 	local PL = SC.PerkLoadouts
 	local tip
@@ -82,9 +148,17 @@ function Sheet.Render()
 	sheet.list:SetItems(items, "", true)
 
 	local plan = loadout and PL.Plan(loadout)
-	local rows = plan and changeRows(plan) or {}
-	sheet.changes:SetItems(rows, loadout and (isShared() and "Your Misc Perks Match Shared Perks" or "Your Perks Match This Loadout")
-		or "Select a Loadout to See What It Would Change", state.shown == state.selected)
+	local keepScroll = state.shown == state.selected
+	if isShared() then
+		sheet.changes.frame:Hide()
+		sheet.checklist.frame:Show()
+		sheet.checklist:SetItems(checklistRows(plan), "No Misc Perks to Show", keepScroll)
+	else
+		sheet.checklist.frame:Hide()
+		sheet.changes.frame:Show()
+		sheet.changes:SetItems(plan and changeRows(plan) or {}, loadout and "Your Perks Match This Loadout"
+			or "Select a Loadout to See What It Would Change", keepScroll)
+	end
 	state.shown = state.selected
 
 	local name = trimmed()
@@ -102,7 +176,9 @@ function Sheet.Render()
 	end
 	sheet.stack:Layout()
 	if plan and PL.NeedsInnkeeper(plan) and not SC.Perks.Writable() then
-		sheet.session:SetText(S.Hex(C.warn, "Visit an Innkeeper to Activate or Deactivate Perks"))
+		sheet.session:SetText(S.Hex(C.warn, "Visit an Innkeeper to Activate Perks"))
+	elseif isShared() and PL.Matches(plan) then
+		sheet.session:SetText(S.Hex(C.good, "Your Misc Perks Match Shared Perks"))
 	else
 		sheet.session:SetText("")
 	end
@@ -236,14 +312,32 @@ local function create()
 	f.list.frame:Show()
 	f.stack:Add(f.list.frame, { gap = PAD, height = LIST_H })
 
-	f.changes = SC.Table.New(f, "SynastriaCompanionPerkLoadoutChanges", innerW, CHANGES_H, {
+	-- the changes and the Shared Perks checklist take turns in one spot
+	local lower = CreateFrame("Frame", nil, f)
+	lower:SetSize(innerW, CHANGES_H)
+	lower:Show()
+	f.stack:Add(lower, { gap = GAP, height = CHANGES_H })
+	f.changes = SC.Table.New(lower, "SynastriaCompanionPerkLoadoutChanges", innerW, CHANGES_H, {
 		columns = { { key = "perk", label = "Changes", width = innerW - STATUS_W, sortable = false },
 			{ key = "status", label = "", width = STATUS_W, sortable = false } },
 		rowH = 20,
 		cell = function(item, key) return item[key], key == "status" and item.color or C.text end,
 	})
-	f.changes.frame:Show()
-	f.stack:Add(f.changes.frame, { gap = GAP, height = CHANGES_H })
+	f.changes.frame:SetPoint("TOPLEFT")
+	f.checklist = SC.Table.New(lower, "SynastriaCompanionSharedPerkList", innerW, CHANGES_H, {
+		columns = { { key = "on", label = "On", width = CHECK_W, sortable = false, check = true },
+			{ key = "name", label = "Misc Perk", width = innerW - CHECK_W - STATUS_W, sortable = false, stretch = true },
+			{ key = "status", label = "On This Character", width = STATUS_W, sortable = false } },
+		rowH = 20,
+		cell = function(row, key) return key ~= "on" and row[key] or "", C.text end,
+		checked = function(row)
+			local on
+			if not row.locked then on = row.on end
+			return on
+		end,
+		onCheck = toggleShared, onClick = toggleShared, tooltip = checklistTooltip,
+	})
+	f.checklist.frame:SetPoint("TOPLEFT")
 	f.session = f.stack:Add(S.Text(f, "small"))
 	f.session:SetHeight(12)
 

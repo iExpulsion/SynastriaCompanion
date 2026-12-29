@@ -366,8 +366,8 @@ local function footer()
 		if Perks.Active(id) and not Perks.IsHidden(PerkMgrPerks[id]) then on = on + 1 end
 	end
 	panel.status:SetText(S.Count(on, "Active Perk"))
-	panel.session:SetText(Perks.Writable() and S.Hex(C.good, "At an Innkeeper: Perks Can Be Activated and Deactivated")
-		or S.Hex(C.muted, "Visit an Innkeeper to Activate or Deactivate Perks"))
+	panel.session:SetText(Perks.Writable() and S.Hex(C.good, "At an Innkeeper: Perks Can Be Activated")
+		or S.Hex(C.muted, "Visit an Innkeeper to Activate Perks"))
 end
 
 -- The Loadouts menu: the loadout the character's perks match is its label. The loadout files are newer than this

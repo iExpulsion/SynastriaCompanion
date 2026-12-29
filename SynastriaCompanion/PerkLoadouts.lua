@@ -204,6 +204,32 @@ function PL.Share(id)
 	sharedChanged()
 end
 
+-- The Misc perks this character can use, for the Shared Perks checklist: { id, name, on, locked, chosen }.
+function PL.SharedRows()
+	local rows, records = {}, PL.Shared()
+	for _, perk in ipairs(Perks.InCategory(MISC_CAT)) do
+		local r, locked = records[perk.id], Perks.Locked(perk)
+		local on = r ~= nil and r.on == true
+		if locked then on = Perks.Active(perk.id) end
+		rows[#rows + 1] = { id = perk.id, name = perk.name, on = on, locked = locked, chosen = r ~= nil }
+	end
+	return rows
+end
+
+-- Keeps a Misc perk on (with the options and ability the character has) or off for every character, without
+-- changing this one until Shared Perks is loaded. Returns whether it's on.
+function PL.ToggleShared(id)
+	local r = PL.Shared()[id]
+	local on = not (r and r.on)
+	if on then
+		record(id)
+		r = PL.Shared()[id]
+	end
+	r.on, r.at = on, time()
+	sharedChanged()
+	return on
+end
+
 -- Whether Shared Perks already holds the perk as it is now.
 function PL.IsShared(id)
 	local r = PL.Shared()[id]

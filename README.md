@@ -91,9 +91,11 @@ anywhere, and the perks themselves at an innkeeper. The menu shows the name of t
 Misc perks aren't part of a loadout. They're kept in **Shared Perks**, one list for every character that each loadout
 applies too. Saving a loadout adds any Misc perks and options the list doesn't have yet, on or off, so a class's own
 perks, like a Shaman's Automatic Totems, join it the first time you save on that class. Until then they're left alone.
-To change what the list holds, click **Update Shared** in a Misc perk's details, or pick Shared Perks in the menu and
-click **Use Current** to take all of this character's at once. If you also use Synastria Build Suite, both addons use
-the same Shared Perks.
+Pick Shared Perks in the menu for a checklist of the Misc perks this character can use: check one to keep it on for
+every character, uncheck it to keep it off, then click **Load** to bring this character in line. **Not Chosen** marks a
+perk that's left as it is. For a perk's options, set them in its details and click **Update Shared**, or click
+**Use Current** to take all of this character's Misc perks and options at once. If you also use Synastria Build Suite,
+both addons use the same Shared Perks.
 
 ### Transmog
 
