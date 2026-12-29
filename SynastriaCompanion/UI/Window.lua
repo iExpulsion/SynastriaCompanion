@@ -10,8 +10,9 @@ SC.Window = Window
 local S = SC.Style
 local C = S.colors
 
--- the usual size, and the narrowest
-local USUAL_W, W, H = 1080, 560, 600
+-- the usual size, just enough for Transmog's 4x3 models beside the sidebar's names, and the least
+local USUAL_W, USUAL_H = 1230, 760
+local W, H = 560, 600
 -- windows narrower than these start with the sidebar's icons alone, and put the title bar's settings behind a button
 local NAMES_W, SETTINGS_W = 1080, 760
 local TITLE_H, SIDEBAR_W, NAV_H, SECTION_H = 36, 170, 30, 20
@@ -153,7 +154,7 @@ end
 -- How big the window is, on every screen: as the player set it, else the usual size; never bigger than the room,
 -- though never smaller than the least it can be.
 local function windowSize(f)
-	local w, h = USUAL_W, H
+	local w, h = USUAL_W, USUAL_H
 	local chosen = SC.db.windowSize
 	if chosen then w, h = chosen.width, chosen.height end
 	local roomW, roomH = roomFor(f)
@@ -328,7 +329,7 @@ local function createSidebar(f, edge)
 	side:SetPoint("TOPLEFT", edge, -edge - TITLE_H)
 	side:SetPoint("BOTTOMLEFT", edge, edge)
 	side:SetWidth(SIDEBAR_W)
-	side:SetHeight(H - TITLE_H)
+	side:SetHeight(USUAL_H - TITLE_H)
 	S.Sidebar(side)
 	f.side = side
 	local inset = 1 + S.metrics.navInset
@@ -418,8 +419,8 @@ local function create()
 	local f = CreateFrame("Frame", "SynastriaCompanionFrame", UIParent)
 	frame = f
 	local edge = S.metrics.edge
-	f.windowW, f.windowH, f.liveW = USUAL_W, H, USUAL_W
-	f:SetSize(USUAL_W + 2 * edge, H + 2 * edge)
+	f.windowW, f.windowH, f.liveW = USUAL_W, USUAL_H, USUAL_W
+	f:SetSize(USUAL_W + 2 * edge, USUAL_H + 2 * edge)
 	-- the game's panel layer, with the bags and the auction house: whichever was clicked or opened last is on top
 	f:SetFrameStrata("MEDIUM")
 	f:SetToplevel(true)

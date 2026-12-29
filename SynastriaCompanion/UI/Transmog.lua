@@ -19,7 +19,7 @@ local SLOT_SIZE, SLOT_GAP, ENCHANT_SIZE = 36, 4, 22
 local STRIP_H = CONTROL_H + GAP
 -- Sets shows its list and the chosen set side by side from this width, else one at a time
 local SETS_PAIR_W = 500
--- The Items grid: as many cells of the game's window's size as fit (6 in the usual window), stretched to fill, never
+-- The Items grid: as many cells of the game's window's size as fit (12 in the usual window), stretched to fill, never
 -- fewer than 3x2 nor more than 6x4, as each one is a character model.
 local CELL_W, CELL_H = 160, 192
 -- the game's window's model frame in each box: 160 wide, the box's 192 less its 26 for the item button
