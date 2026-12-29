@@ -26,8 +26,7 @@ local DEFAULTS = {
 	pixelScale = true,
 	-- the player's size for Companion's windows, from 1 (S.SetWindowScale)
 	windowScale = 1,
-	-- the sizes the player dragged the window to: "shared" and by screen key for those with a size of their own
-	windowSizes = {},
+	-- windowSize = { width, height } once the player picks a size, for every screen
 	-- send this character's attune counts and answer "who needs this item" for friends
 	share = true,
 	-- ask online friends who needs an item when its tooltip shows, and list their answers on it

@@ -17,11 +17,10 @@ local PAD, GAP, CONTROL_H = S.PAD, S.GAP, S.CONTROL_H
 local DOLL_W, WIDE_DOLL_W = 360, 350
 local SLOT_SIZE, SLOT_GAP, ENCHANT_SIZE = 36, 4, 22
 local STRIP_H = CONTROL_H + GAP
--- The window's size for this screen, and the Items grid: as many cells of the game's window's size as fit (12 at
--- its usual size), stretched to fill, never fewer than 3x2 nor more than 6x4, as each one is a character model.
-local WINDOW_W, WINDOW_H = 1230, 816
 -- Sets shows its list and the chosen set side by side from this width, else one at a time
 local SETS_PAIR_W = 500
+-- The Items grid: as many cells of the game's window's size as fit (6 in the usual window), stretched to fill, never
+-- fewer than 3x2 nor more than 6x4, as each one is a character model.
 local CELL_W, CELL_H = 160, 192
 -- the game's window's model frame in each box: 160 wide, the box's 192 less its 26 for the item button
 local STOCK_MODEL_W, STOCK_MODEL_H = 160, 166
@@ -1826,7 +1825,6 @@ SC.Window.AddScreen({
 	key = "transmog",
 	label = "Transmog",
 	iconSpell = T.SPELL,
-	size = { WINDOW_W, WINDOW_H },
 	create = create,
 	show = show,
 	spell = T.SPELL,
