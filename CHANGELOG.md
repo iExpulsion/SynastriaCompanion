@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.17.0
+
+**Restart the game fully after updating.** A /reload doesn't load the new files, so loadouts and the ability icons
+would be missing.
+
+### Perk Loadouts
+
+- **Loadouts:** The **Loadouts** menu at the top right of the Perks screen saves your active perks, with their options
+  and abilities, under a name for this character. Pick one to see every change it would make, then click **Load**.
+  Perks still need an innkeeper to activate; options and abilities change anywhere.
+- **Shared Perks:** Misc perks aren't part of a loadout. They're kept in one list for all your characters, which every
+  loadout applies too. Pick **Shared Perks** in the menu for a checklist: check a perk to keep it on, uncheck it to
+  keep it off.
+- **Class-Only Misc Perks:** Perks and options only some classes have, like a Shaman's Automatic Totems, are left alone
+  until you've chosen them on a character that has them, and switching classes doesn't lose the choice.
+- **With Build Suite:** If you also use Synastria Build Suite, both addons use the same Shared Perks. Companion's
+  loadouts work fully without it.
+
+### Perks
+
+- **Ability Icons:** A perk that grants an ability shows an icon for each one you can pick. Click one to choose it, or
+  right-click to clear the choice, without opening the game's picker.
+- **Set Groups:** Perks in a set are listed together under the set's name, with how many count toward its bonuses.
+  Hover the name to see the bonuses.
+- **Easier to Scan:** Category counts and ranks line up on the right, an arrow shows whether a category is open, and
+  fully ranked perks show a green **Max**.
+
 ## 1.16.0
 
 ### Perks
