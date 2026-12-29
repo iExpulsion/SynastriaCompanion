@@ -200,6 +200,7 @@ local function create(parent, width, height)
 	tbl.frame:SetPoint("TOPLEFT", PAD, top)
 	tbl:SetSort(state.sort, state.desc)
 	panel.table = tbl
+	function panel.fit(w, h) tbl:SetSize(w - 2 * PAD, h + top - footerH) end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)

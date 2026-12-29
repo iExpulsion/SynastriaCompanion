@@ -221,6 +221,11 @@ local function create(parent, width, height)
 	tbl = panel.plain
 	panel.dated.frame:Hide()
 	panel.table, panel.rail = tbl, rail
+	function panel.fit(w, h)
+		rail:SetSize(RAIL_W, h - PAD - footerH)
+		panel.plain:SetSize(w - x - PAD, h + top - footerH)
+		panel.dated:SetSize(w - x - PAD, h + top - footerH)
+	end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("BOTTOMLEFT", x, PAD)

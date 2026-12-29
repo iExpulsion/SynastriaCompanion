@@ -17,12 +17,12 @@ local DOLL_W = 360
 local SLOT_SIZE, SLOT_GAP, ENCHANT_SIZE = 36, 4, 22
 local STRIP_H = CONTROL_H + GAP
 -- The window's size for this screen, and the Items grid: as many cells of the game's window's size as fit (12 at
--- full size), stretched to fill, and never fewer than 3x2 when a small screen shrinks the window.
+-- its usual size), stretched to fill, never fewer than 3x2 nor more than 6x4, as each one is a character model.
 local WINDOW_W, WINDOW_H = 1230, 816
 local CELL_W, CELL_H = 160, 192
 -- the game's window's model frame in each box: 160 wide, the box's 192 less its 26 for the item button
 local STOCK_MODEL_W, STOCK_MODEL_H = 160, 166
-local MIN_COLS, MIN_ROWS = 3, 2
+local MIN_COLS, MIN_ROWS, MAX_COLS, MAX_ROWS = 3, 2, 6, 4
 local NAME_H = 16
 local LOOK_LABEL_W, TAB_W, PAGE_TEXT_W = 36, 80, 84
 local ROW_H = 22
@@ -204,27 +204,38 @@ function TransmogUI.BackgroundLayout(w, h)
 end
 
 -- The pieces sit on a frame of their own above the pane: the 3.3.5 client has no texture sublevels, so textures on
--- the pane's own layer could draw under its fill.
-function TransmogUI.Background(parent, inset, w, h)
+-- the pane's own layer could draw under its fill. Returns the list of pieces in use, hidden until the caller shows
+-- them, which placeBackground fills for a pane's size.
+function TransmogUI.Background(parent, inset)
 	local path = DressUpTexturePath and DressUpTexturePath() or nil
-	local layout = TransmogUI.BackgroundLayout(w, h)
 	local holder = CreateFrame("Frame", nil, parent)
 	holder:SetAllPoints(parent)
 	holder:SetFrameLevel(parent:GetFrameLevel() + 1)
-	local list = {}
-	for i = 1, #BG_PIECES do
-		local cut = layout[i]
-		if cut and path then
-			local tex = holder:CreateTexture(nil, "BACKGROUND")
-			tex:SetTexture(path .. i)
-			tex:SetTexCoord(cut.left, cut.right, cut.top, cut.bottom)
-			tex:SetSize(cut.w, cut.h)
-			tex:SetPoint("TOPLEFT", inset + cut.x, -inset - cut.y)
-			tex:Hide()
-			list[#list + 1] = tex
-		end
+	local list = { inset = inset, pieces = {} }
+	for i = 1, path and #BG_PIECES or 0 do
+		list.pieces[i] = holder:CreateTexture(nil, "BACKGROUND")
+		list.pieces[i]:SetTexture(path .. i)
+		list.pieces[i]:Hide()
 	end
 	return list
+end
+
+-- Returns the model's spot on it, as BackgroundLayout does.
+local function placeBackground(list, w, h)
+	local layout, spot = TransmogUI.BackgroundLayout(w, h)
+	local shown = list[1] ~= nil and list[1]:IsShown()
+	for i = #list, 1, -1 do list[i] = nil end
+	for i, tex in ipairs(list.pieces) do
+		local cut = layout[i]
+		if cut then
+			tex:SetTexCoord(cut.left, cut.right, cut.top, cut.bottom)
+			tex:SetSize(cut.w, cut.h)
+			tex:SetPoint("TOPLEFT", list.inset + cut.x, -list.inset - cut.y)
+			list[#list + 1] = tex
+		end
+		if cut and shown then tex:Show() else tex:Hide() end
+	end
+	return spot
 end
 
 -- The character: the background and model in an area of their own, and a frame over the area for the rotate drag.
@@ -234,13 +245,16 @@ end
 local function createCharacter(parent, x, y, w, h, fullW)
 	local p = CreateFrame("Frame", nil, parent)
 	p:SetPoint("TOPLEFT", x, -y)
-	p:SetSize(w, h)
-	p.bg = TransmogUI.Background(p, 0, w, h)
-	local _, spot = TransmogUI.BackgroundLayout(w, h)
-	local modelW = math.max(spot.w, fullW or spot.w)
+	p.bg = TransmogUI.Background(p, 0)
 	local model = CreateFrame("DressUpModel", "SynastriaCompanionTransmogModel", p)
-	model:SetPoint("TOPLEFT", spot.x + (spot.w - modelW) / 2, -spot.y)
-	model:SetSize(modelW, spot.h)
+	function p.fit(areaH)
+		p:SetSize(w, areaH)
+		local spot = placeBackground(p.bg, w, areaH)
+		local modelW = math.max(spot.w, fullW or spot.w)
+		model:SetPoint("TOPLEFT", spot.x + (spot.w - modelW) / 2, -spot.y)
+		model:SetSize(modelW, spot.h)
+	end
+	p.fit(h)
 	model:SetFrameLevel(p:GetFrameLevel() + 2)
 	model:EnableMouse(false)
 	model:SetUnit("player")
@@ -465,19 +479,22 @@ local function pick(cell)
 	TransmogUI.Refresh()
 end
 
-local function newCell(parent, w, h)
+local function newCell(parent)
 	local cell = CreateFrame("Button", nil, parent)
-	cell:SetSize(w, h)
 	S.Panel(cell, C.well, C.border)
-	cell.bg = TransmogUI.Background(cell, 1, w - 2, h - 2 - NAME_H)
+	cell.bg = TransmogUI.Background(cell, 1)
+	local model = CreateFrame("DressUpModel", nil, cell)
 	-- the model's frame has the shape of the game's window's (its offsets were tuned for it), as wide as the cell
 	-- and centered above the name, so each item lands centered as the game frames it
-	local areaH = h - 2 - NAME_H
-	local modelW = w - 2
-	local modelH = math.min(areaH, modelW * STOCK_MODEL_H / STOCK_MODEL_W)
-	local model = CreateFrame("DressUpModel", nil, cell)
-	model:SetSize(modelW, modelH)
-	model:SetPoint("TOP", 0, -1 - (areaH - modelH) / 2)
+	function cell.fit(w, h)
+		cell:SetSize(w, h)
+		local areaH = h - 2 - NAME_H
+		local modelW = w - 2
+		local modelH = math.min(areaH, modelW * STOCK_MODEL_H / STOCK_MODEL_W)
+		placeBackground(cell.bg, modelW, areaH)
+		model:SetSize(modelW, modelH)
+		model:SetPoint("TOP", 0, -1 - (areaH - modelH) / 2)
+	end
 	model:SetFrameLevel(cell:GetFrameLevel() + 2)
 	model:EnableMouse(false)
 	model:SetUnit("player")
@@ -516,6 +533,35 @@ local function newCell(parent, w, h)
 	return cell
 end
 
+-- Fills a view under its row of controls with a grid of cells: as many of the game's size as fit, stretched to share
+-- the room. Cells are made as they're needed, and those a smaller grid leaves over hide. The page changes with the
+-- number of cells, to the one with the first cell that was showing.
+local GRID_TOP = CONTROL_H + GAP
+local function fitGrid(view, width, height, make)
+	local gridH = height - GRID_TOP
+	local cols = math.min(MAX_COLS, math.max(MIN_COLS, math.floor((width + GAP) / (CELL_W + GAP))))
+	local rows = math.min(MAX_ROWS, math.max(MIN_ROWS, math.floor((gridH + GAP) / (CELL_H + GAP))))
+	local cellW = (width - (cols - 1) * GAP) / cols
+	local cellH = (gridH - (rows - 1) * GAP) / rows
+	local count = cols * rows
+	view:SetSize(width, height)
+	if view.page and view.perPage ~= count then
+		view.page = math.floor((view.page - 1) * view.perPage / count) + 1
+	end
+	view.cols, view.rows, view.perPage = cols, rows, count
+	for i = 1, count do
+		local cell = view.cells[i]
+		if not cell then
+			cell = make(view)
+			cell:Hide()
+			view.cells[i] = cell
+		end
+		cell.fit(cellW, cellH)
+		cell:SetPoint("TOPLEFT", ((i - 1) % cols) * (cellW + GAP), -GRID_TOP - math.floor((i - 1) / cols) * (cellH + GAP))
+	end
+	for i = count + 1, #view.cells do view.cells[i]:Hide() end
+end
+
 -- What the cells show depends on the look and options too, so they reload when any of it changes.
 local function cellsKey(choicesKey)
 	local parts = { choicesKey, state.look, T.Options() }
@@ -550,7 +596,7 @@ local function renderItems()
 		iv.page = nil
 	end
 	local choices, current = iv.choices, currentValue()
-	local perPage = #iv.cells
+	local perPage = iv.perPage
 	local pages = math.max(1, math.ceil(#choices / perPage))
 	if not iv.page then
 		iv.page = 1
@@ -567,7 +613,7 @@ local function renderItems()
 	iv.cellsKey = cellsKey(key .. ":" .. iv.page)
 	if reload and Custom_ClearDressupFacing then Custom_ClearDressupFacing() end
 	for i, cell in ipairs(iv.cells) do
-		local entry = choices[(iv.page - 1) * perPage + i]
+		local entry = i <= perPage and choices[(iv.page - 1) * perPage + i]
 		if entry then
 			if reload or cell.value ~= entry.value then loadCell(cell, entry) end
 			local text, color = valueText(entry.value, hand ~= nil)
@@ -877,7 +923,7 @@ end
 local function renderSaved()
 	local sv = panel.saved
 	local list = T.SavedByName()
-	local perPage = #sv.cells
+	local perPage = sv.perPage
 	local pages = math.max(1, math.ceil(#list / perPage))
 	sv.page = math.max(1, math.min(pages, sv.page or 1))
 	sv.pageText:SetText(("Page %d / %d"):format(sv.page, pages))
@@ -886,7 +932,7 @@ local function renderSaved()
 	local equipped, bg = equippedKey(), T.HasOption(T.BACKGROUND)
 	T.Batch(function()
 		for i, card in ipairs(sv.cells) do
-			local saved = list[(sv.page - 1) * perPage + i]
+			local saved = i <= perPage and list[(sv.page - 1) * perPage + i]
 			if saved then
 				local key = saved.text .. ":" .. equipped
 				if card.saved ~= saved or card.key ~= key then
@@ -1115,9 +1161,15 @@ local function createDoll(top, height)
 	S.Well(doll)
 	local wi = 1 + S.metrics.wellInset
 	local edge = wi + 6
-	local weaponY = height - wi - STRIP_H - GAP - ENCHANT_SIZE - SLOT_GAP - SLOT_SIZE
+	-- from the bottom up: the strip of checks, the enchants, the weapons, then the character's area
+	local weaponBottom = wi + STRIP_H + GAP + ENCHANT_SIZE + SLOT_GAP
+	local below = weaponBottom + SLOT_SIZE + GAP
 	local areaX = edge + SLOT_SIZE + GAP
-	local area = createCharacter(doll, areaX, wi, DOLL_W - 2 * areaX, weaponY - GAP - wi, DOLL_W - 2 * wi)
+	local area = createCharacter(doll, areaX, wi, DOLL_W - 2 * areaX, height - below - wi, DOLL_W - 2 * wi)
+	function doll.fit(h)
+		doll:SetHeight(h)
+		area.fit(h - below - wi)
+	end
 	panel.preview = area
 	panel.slotButtons = {}
 	local function add(b) panel.slotButtons[#panel.slotButtons + 1] = b return b end
@@ -1132,7 +1184,7 @@ local function createDoll(top, height)
 	local rowW = #WEAPON_SLOTS * SLOT_SIZE + (#WEAPON_SLOTS - 1) * (SLOT_GAP * 3)
 	for i, slot in ipairs(WEAPON_SLOTS) do
 		local b = add(newSlotButton(doll, slot, nil, SLOT_SIZE, "ANCHOR_LEFT"))
-		b:SetPoint("TOPLEFT", (DOLL_W - rowW) / 2 + (i - 1) * (SLOT_SIZE + SLOT_GAP * 3), -weaponY)
+		b:SetPoint("BOTTOMLEFT", (DOLL_W - rowW) / 2 + (i - 1) * (SLOT_SIZE + SLOT_GAP * 3), weaponBottom)
 		local hand = T.SLOTS[slot].enchant
 		if hand then
 			local e = add(newSlotButton(doll, slot, hand, ENCHANT_SIZE, "ANCHOR_LEFT"))
@@ -1186,7 +1238,6 @@ end
 
 local function createItems(width, height)
 	local iv = CreateFrame("Frame", nil, panel)
-	iv:SetSize(width, height)
 	iv.filter = S.Dropdown(iv, 130, function(value)
 		iv.filterValue = value or 0
 		TransmogUI.Refresh()
@@ -1222,22 +1273,11 @@ local function createItems(width, height)
 	end)
 	iv.search:SetScript("OnEnterPressed", iv.search.ClearFocus)
 
-	local gridTop = CONTROL_H + GAP
-	local gridH = height - gridTop
-	local cols = math.max(MIN_COLS, math.floor((width + GAP) / (CELL_W + GAP)))
-	local rows = math.max(MIN_ROWS, math.floor((gridH + GAP) / (CELL_H + GAP)))
-	local cellW = (width - (cols - 1) * GAP) / cols
-	local cellH = (gridH - (rows - 1) * GAP) / rows
-	iv.cells, iv.cols, iv.rows = {}, cols, rows
-	for r = 1, rows do
-		for c = 1, cols do
-			local cell = newCell(iv, cellW, cellH)
-			cell:SetPoint("TOPLEFT", (c - 1) * (cellW + GAP), -gridTop - (r - 1) * (cellH + GAP))
-			iv.cells[#iv.cells + 1] = cell
-		end
-	end
+	iv.cells = {}
+	function iv.fit(w, h) fitGrid(iv, w, h, newCell) end
+	iv.fit(width, height)
 	iv.empty = S.Text(iv, "normal", C.muted)
-	iv.empty:SetPoint("TOP", 0, -gridTop - 60)
+	iv.empty:SetPoint("TOP", 0, -GRID_TOP - 60)
 	iv:EnableMouseWheel(true)
 	iv:SetScript("OnMouseWheel", function(_, delta)
 		iv.page = (iv.page or 1) - delta
@@ -1248,9 +1288,9 @@ end
 
 -- The chosen set's pieces: a check, icon, slot and name for each, and Put On Selected at the bottom.
 local DETAIL_ROW_H = 28
-local function createDetail(sv, x, width, height)
+local function createDetail(sv, width, height)
 	local dv = CreateFrame("Frame", nil, sv)
-	dv:SetPoint("TOPLEFT", x, 0)
+	dv:SetPoint("TOPRIGHT")
 	dv:SetSize(width, height)
 	S.Well(dv)
 	dv.none = S.Text(dv, "small", C.muted)
@@ -1324,7 +1364,7 @@ local function createSets(width, height)
 	local sv = CreateFrame("Frame", nil, panel)
 	sv:SetSize(width, height)
 	local listW = width - SET_DETAIL_W - GAP
-	sv.detail = createDetail(sv, listW + GAP, SET_DETAIL_W, height)
+	sv.detail = createDetail(sv, SET_DETAIL_W, height)
 	-- the search on a row of its own across the list, then the filters, the class one taking the spare width
 	sv.search = S.Input(sv, "SynastriaCompanionTransmogSetSearch", listW, "Search Sets", 40)
 	sv.search:SetPoint("TOPLEFT", 0, 0)
@@ -1391,8 +1431,23 @@ local function createSets(width, height)
 	})
 	sv.table.frame:SetPoint("TOPLEFT", 0, -top)
 	sv.table:SetSort(state.setSort or "name", state.setDesc)
-	for _, row in ipairs(sv.table.rows) do
-		row:HookScript("OnLeave", function() TransmogUI.Unhover() end)
+	-- a taller table makes more rows, so new ones are hooked as they come
+	local hooked = 0
+	local function hookRows()
+		for i = hooked + 1, #sv.table.rows do
+			sv.table.rows[i]:HookScript("OnLeave", function() TransmogUI.Unhover() end)
+		end
+		hooked = #sv.table.rows
+	end
+	hookRows()
+	function sv.fit(w, h)
+		listW = w - SET_DETAIL_W - GAP
+		sv:SetSize(w, h)
+		sv.detail:SetHeight(h)
+		sv.search:SetWidth(listW)
+		sv.class:SetWidth(listW - ARMOR_W - KIND_W - 2 * GAP)
+		sv.table:SetSize(listW, h - top)
+		hookRows()
 	end
 	sv:Hide()
 	return sv
@@ -1400,12 +1455,15 @@ end
 
 -- A saved look's card: your character wearing it, full length, with its name and Pieces count under it. The model
 -- dresses once it has loaded, and again as it settles, like the Items cells.
-local function newSavedCard(parent, w, h)
+local function newSavedCard(parent)
 	local card = CreateFrame("Button", nil, parent)
-	card:SetSize(w, h)
 	card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	S.Panel(card, C.well, C.border)
-	card.bg = TransmogUI.Background(card, 1, w - 2, h - 2 - NAME_H)
+	card.bg = TransmogUI.Background(card, 1)
+	function card.fit(w, h)
+		card:SetSize(w, h)
+		placeBackground(card.bg, w - 2, h - 2 - NAME_H)
+	end
 	local model = CreateFrame("DressUpModel", nil, card)
 	model:SetPoint("TOPLEFT", 1, -1)
 	model:SetPoint("BOTTOMRIGHT", -1, 1 + NAME_H)
@@ -1454,7 +1512,6 @@ local SAVE_W = 120
 
 local function createSaved(width, height)
 	local sv = CreateFrame("Frame", nil, panel)
-	sv:SetSize(width, height)
 	sv.next = S.Button(sv, ">", "secondary", 28, function()
 		sv.page = (sv.page or 1) + 1
 		TransmogUI.Refresh()
@@ -1477,23 +1534,11 @@ local function createSaved(width, height)
 	sv.name:SetPoint("RIGHT", sv.save, "LEFT", -GAP, 0)
 	sv.name:SetScript("OnEnterPressed", saveLook)
 
-	local gridTop = CONTROL_H + GAP
-	local gridH = height - gridTop
-	local cols = math.max(MIN_COLS, math.floor((width + GAP) / (CELL_W + GAP)))
-	local rows = math.max(MIN_ROWS, math.floor((gridH + GAP) / (CELL_H + GAP)))
-	local cardW = (width - (cols - 1) * GAP) / cols
-	local cardH = (gridH - (rows - 1) * GAP) / rows
 	sv.cells = {}
-	for r = 1, rows do
-		for c = 1, cols do
-			local card = newSavedCard(sv, cardW, cardH)
-			card:SetPoint("TOPLEFT", (c - 1) * (cardW + GAP), -gridTop - (r - 1) * (cardH + GAP))
-			card:Hide()
-			sv.cells[#sv.cells + 1] = card
-		end
-	end
+	function sv.fit(w, h) fitGrid(sv, w, h, newSavedCard) end
+	sv.fit(width, height)
 	sv.empty = S.Text(sv, "normal", C.muted)
-	sv.empty:SetPoint("TOP", 0, -gridTop - 60)
+	sv.empty:SetPoint("TOP", 0, -GRID_TOP - 60)
 	sv:EnableMouseWheel(true)
 	sv:SetScript("OnMouseWheel", function(_, delta)
 		sv.page = (sv.page or 1) - delta
@@ -1550,8 +1595,9 @@ local function create(parent, width, height)
 
 	createTop(width)
 	local top = PAD + CONTROL_H + GAP
-	local bodyH = height - top - (PAD + CONTROL_H + PAD)
-	createDoll(top, bodyH)
+	local footerH = PAD + CONTROL_H + PAD
+	local bodyH = height - top - footerH
+	local doll = createDoll(top, bodyH)
 
 	local rightX = PAD + DOLL_W + GAP
 	local rightW = width - rightX - PAD
@@ -1589,6 +1635,16 @@ local function create(parent, width, height)
 	panel.saved = createSaved(rightW, viewH)
 	panel.saved:SetPoint("TOPLEFT", rightX, -viewTop)
 	createFooter()
+	-- the cells follow at once; once the size settles they fill in and their models are framed again
+	function panel.fit(w, h)
+		local viewW = w - rightX - PAD
+		viewH = h - top - footerH
+		doll.fit(viewH)
+		for _, view in ipairs({ panel.items, panel.sets, panel.saved }) do view.fit(viewW, viewH) end
+		panel.items.cellsKey = nil
+		for _, card in ipairs(panel.saved.cells) do card.key = nil end
+		panel.pending = GetTime() + REFRESH_DELAY
+	end
 
 	panel:SetScript("OnUpdate", function()
 		if panel.pending and GetTime() >= panel.pending then TransmogUI.Refresh() end

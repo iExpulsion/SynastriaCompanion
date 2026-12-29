@@ -155,11 +155,10 @@ end
 
 -- The board --------------------------------------------------------------------------------------------------------
 
-local function createEntry(warp, x, y, width)
+local function createEntry(warp)
 	local b = CreateFrame("Button", nil, panel.board)
 	b.warp = warp
-	b:SetSize(width, ROW_H)
-	b:SetPoint("TOPLEFT", x, y)
+	b:SetHeight(ROW_H)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	S.Highlight(b)
 	b.border = S.Solid(b, "BORDER", { 1, 1, 1, 1 })
@@ -178,48 +177,57 @@ local function createEntry(warp, x, y, width)
 	b:SetScript("OnEnter", onEnter)
 	b:SetScript("OnLeave", hideTooltip)
 	panel.entries[#panel.entries + 1] = b
+	return b
 end
 
-local function createHeader(text, x, y, width)
+local function createHeader(text)
 	local header = CreateFrame("Frame", nil, panel.board)
-	header:SetSize(width, HEADER_H - 2)
-	header:SetPoint("TOPLEFT", x, y)
+	header:SetHeight(HEADER_H - 2)
 	local label = S.Text(header, "small", C.heading)
 	label:SetPoint("LEFT")
 	label:SetText(text)
 	S.Rule(header, "BOTTOM")
+	return header
 end
 
--- Draws the board once the game's list of warps is known, which can be after the screen is made. Each column is as wide
--- as its longest name, and they share what's left of the width.
-local function createBoard()
-	local columns = Warp.Columns()
-	local widths, spare = {}, panel.boardW - (#columns - 1) * PAD
-	for i, column in ipairs(columns) do
-		widths[i] = 0
-		for _, group in ipairs(column) do
-			for _, warp in ipairs(group) do
-				widths[i] = math.max(widths[i], 1 + ICON + ICON_GAP + S.TextWidth(warp.name) + 2)
-			end
-		end
-		spare = spare - widths[i]
-	end
+-- Places the board's columns: each is as wide as its longest name, and they share what's left of the width.
+local function layoutBoard()
+	local columns = panel.columns
+	local spare = panel.boardW - (#columns - 1) * PAD
+	for _, column in ipairs(columns) do spare = spare - column.width end
 	local share = math.floor(spare / math.max(1, #columns))
 	local x = 0
 	for i, column in ipairs(columns) do
-		local width = widths[i] + share + (i == 1 and spare - share * #columns or 0)
-		local y = 0
-		for _, group in ipairs(column) do
-			createHeader(group.label, x, y, width)
-			y = y - HEADER_H
-			for _, warp in ipairs(group) do
-				createEntry(warp, x, y, width)
-				y = y - ROW_H
-			end
-			y = y - GROUP_GAP
+		local width = column.width + share + (i == 1 and spare - share * #columns or 0)
+		for _, item in ipairs(column) do
+			item:SetPoint("TOPLEFT", x, item.y)
+			item:SetWidth(width)
 		end
 		x = x + width + PAD
 	end
+end
+
+-- Draws the board once the game's list of warps is known, which can be after the screen is made.
+local function createBoard()
+	panel.columns = {}
+	for i, groups in ipairs(Warp.Columns()) do
+		local column, y = { width = 0 }, 0
+		local function add(item, height)
+			item.y = y
+			column[#column + 1] = item
+			y = y - height
+		end
+		for _, group in ipairs(groups) do
+			add(createHeader(group.label), HEADER_H)
+			for _, warp in ipairs(group) do
+				add(createEntry(warp), ROW_H)
+				column.width = math.max(column.width, 1 + ICON + ICON_GAP + S.TextWidth(warp.name) + 2)
+			end
+			y = y - GROUP_GAP
+		end
+		panel.columns[i] = column
+	end
+	layoutBoard()
 end
 
 function refresh()
@@ -264,7 +272,7 @@ end
 
 local function create(parent, width)
 	panel = CreateFrame("Frame", nil, parent)
-	panel.entries, panel.chips = {}, {}
+	panel.entries, panel.chips, panel.columns = {}, {}, {}
 	panel.boardW = width - 2 * PAD
 	panel.favoritesTop = -PAD - CONTROL_H - GAP
 
@@ -287,6 +295,12 @@ local function create(parent, width)
 	panel.board = CreateFrame("Frame", nil, panel)
 	panel.board:SetSize(panel.boardW, 1)
 	createFooter()
+	function panel.fit(w)
+		panel.boardW = w - 2 * PAD
+		panel.board:SetWidth(panel.boardW)
+		layoutBoard()
+		layoutFavorites()
+	end
 
 	local nextCheck = 0
 	panel:SetScript("OnUpdate", function()

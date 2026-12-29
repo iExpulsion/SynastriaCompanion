@@ -458,25 +458,51 @@ local function createDrawer(window)
 	drawer.lootGroups = lootGroups
 end
 
+local LABEL_W, DASH_W, RESET_W = 28, 12, 56
+
+local function rowY(n) return -PAD - (n - 1) * (CONTROL_H + ROW_GAP) end
+
+-- Puts the filters on four equal columns across the width. The first, the primary one, takes what rounding the others
+-- down leaves over, so the filters end where the table does. The search has two columns unless the class dropdown,
+-- for characters with two classes, needs one.
+local function fitFilters(width)
+	local inner = width - 2 * PAD
+	local colW = math.floor((inner - 3 * GAP) / 4)
+	local firstW = inner - 3 * (colW + GAP)
+	local function place(control, col, row)
+		control:SetPoint("TOPLEFT", col == 1 and PAD or PAD + firstW + GAP + (col - 2) * (colW + GAP), rowY(row))
+		control:SetWidth(col == 1 and firstW or colW)
+	end
+	panel.name:SetWidth(panel.multi and firstW or firstW + GAP + colW)
+	panel.mode:SetWidth(colW)
+	panel.class:SetWidth(colW)
+	panel.advanced:SetWidth(colW - RESET_W - 4)
+	place(panel.rarity, 1, 2)
+	place(panel.slot, 2, 2)
+	place(panel.mythic, 3, 2)
+	place(panel.affix, 4, 2)
+	place(panel.sources, 1, 3)
+	place(panel.req, 2, 3)
+	place(panel.ilvl, 3, 3)
+	place(panel.zone, 4, 3)
+	local boxW = math.floor((colW - LABEL_W - DASH_W) / 2)
+	for _, range in ipairs({ panel.req, panel.ilvl }) do
+		range.min:SetWidth(boxW)
+		range.max:SetWidth(colW - LABEL_W - DASH_W - boxW)
+	end
+end
+
 local function create(parent, width, height)
 	filter = SC.db.attunable
 	filter.sort = filter.sort or "ilvl"
 	if filter.desc == nil then filter.desc = true end
 	panel = CreateFrame("Frame", nil, parent)
 	panel.toggles = {}
-	local x0, inner = PAD, width - 2 * PAD
-	local function rowY(n) return -PAD - (n - 1) * (CONTROL_H + ROW_GAP) end
-	-- the filters sit on four equal columns
-	-- the first column, the primary one, takes what rounding the others down leaves over, so the filters end where
-	-- the table does
-	local colW = math.floor((inner - 3 * GAP) / 4)
-	local firstW = inner - 3 * (colW + GAP)
-	local function colX(n) return n == 1 and x0 or x0 + firstW + GAP + (n - 2) * (colW + GAP) end
-	panel.colW, panel.firstW = colW, firstW
 
-	-- row 1: search (two columns unless the class dropdown needs one), mode, class; Advanced and Reset on the right
-	panel.name = S.Input(panel, "SynastriaCompanionAttuneName", firstW + GAP + colW, "Search Items", 60)
-	panel.name:SetPoint("TOPLEFT", x0, rowY(1))
+	-- the filters' widths and columns come from fitFilters
+	-- row 1: search, mode, class; Advanced and Reset on the right
+	panel.name = S.Input(panel, "SynastriaCompanionAttuneName", 100, "Search Items", 60)
+	panel.name:SetPoint("TOPLEFT", PAD, rowY(1))
 	panel.name:HookScript("OnTextChanged", function(self, user)
 		if user then
 			filter.name = self:GetText()
@@ -485,22 +511,22 @@ local function create(parent, width, height)
 	end)
 	panel.name:SetScript("OnEnterPressed", panel.name.ClearFocus)
 
-	panel.mode = S.Dropdown(panel, colW, function(v) set("mode", v) end)
+	panel.mode = S.Dropdown(panel, 100, function(v) set("mode", v) end)
 	panel.mode:SetOptions(modeMenu())
 	panel.mode:SetPoint("LEFT", panel.name, "RIGHT", GAP, 0)
 
-	panel.class = S.Dropdown(panel, colW, function(v) set("class", v or nil) end)
+	panel.class = S.Dropdown(panel, 100, function(v) set("class", v or nil) end)
 	panel.class:SetPoint("LEFT", panel.mode, "RIGHT", GAP, 0)
 
-	local reset = S.Button(panel, "Reset", "ghost", 56, function()
+	local reset = S.Button(panel, "Reset", "ghost", RESET_W, function()
 		for k in pairs(filter) do
 			if k ~= "sort" and k ~= "desc" and k ~= "advanced" then filter[k] = nil end
 		end
 		syncControls()
 		requery()
 	end, "Clear every filter and the search, advanced ones too.")
-	reset:SetPoint("TOPLEFT", colX(4) + colW - 56, rowY(1))
-	panel.advanced = S.Button(panel, "Advanced", "secondary", colW - 56 - 4, function()
+	reset:SetPoint("TOPRIGHT", -PAD, rowY(1))
+	panel.advanced = S.Button(panel, "Advanced", "secondary", 90, function()
 		S.CloseMenus()
 		filter.advanced = not filter.advanced or nil
 		syncControls()
@@ -509,49 +535,41 @@ local function create(parent, width, height)
 	panel.advanced:SetPoint("RIGHT", reset, "LEFT", -4, 0)
 
 	-- row 2: the game's dropdown filters
-	panel.rarity = S.Dropdown(panel, firstW, function(v) set("rarity", v or nil) end)
+	panel.rarity = S.Dropdown(panel, 100, function(v) set("rarity", v or nil) end)
 	local rarities = { { value = false, text = "All" } }
 	for _, r in ipairs(Attune.RARITIES) do rarities[#rarities + 1] = r end
 	panel.rarity:SetOptions(rarities)
-	panel.rarity:SetPoint("TOPLEFT", colX(1), rowY(2))
-
-	panel.slot = S.Dropdown(panel, colW, function(v) set("slot", v or nil) end)
+	panel.slot = S.Dropdown(panel, 100, function(v) set("slot", v or nil) end)
 	panel.slot:SetOptions(slotMenu())
-	panel.slot:SetPoint("TOPLEFT", colX(2), rowY(2))
-
-	panel.mythic = triDropdown(colW, "mythic")
-	panel.mythic:SetPoint("TOPLEFT", colX(3), rowY(2))
-	panel.affix = triDropdown(colW, "affix", "Items with or without a random affix.")
-	panel.affix:SetPoint("TOPLEFT", colX(4), rowY(2))
+	panel.mythic = triDropdown(100, "mythic")
+	panel.affix = triDropdown(100, "affix", "Items with or without a random affix.")
 
 	-- row 3: sources, the two level ranges, zone
-	panel.sources = triDropdown(firstW, "sources", "Items with more than five places they come from.")
-	panel.sources:SetPoint("TOPLEFT", colX(1), rowY(3))
-
-	local LABEL_W, DASH_W = 28, 12
-	local boxW = math.floor((colW - LABEL_W - DASH_W) / 2)
-	local function range(col, text, minKey, maxKey, minName, maxName)
-		local fs = label(panel, text, LABEL_W)
-		fs:SetPoint("LEFT", panel, "TOPLEFT", colX(col), rowY(3) - CONTROL_H / 2)
-		panel[minKey] = numberBox(minName, minKey, boxW, "Min")
-		panel[minKey]:SetPoint("TOPLEFT", colX(col) + LABEL_W, rowY(3))
-		local dash = label(panel, "-", DASH_W)
+	panel.sources = triDropdown(100, "sources", "Items with more than five places they come from.")
+	local function range(text, minKey, maxKey, minName, maxName)
+		local holder = CreateFrame("Frame", nil, panel)
+		holder:SetHeight(CONTROL_H)
+		label(holder, text, LABEL_W):SetPoint("LEFT")
+		holder.min = numberBox(minName, minKey, 40, "Min")
+		holder.min:SetPoint("LEFT", holder, "LEFT", LABEL_W, 0)
+		local dash = label(holder, "-", DASH_W)
 		dash:SetJustifyH("CENTER")
-		dash:SetPoint("LEFT", panel[minKey], "RIGHT", 0, 0)
-		panel[maxKey] = numberBox(maxName, maxKey, colW - LABEL_W - DASH_W - boxW, "Max")
-		panel[maxKey]:SetPoint("LEFT", dash, "RIGHT", 0, 0)
+		dash:SetPoint("LEFT", holder.min, "RIGHT", 0, 0)
+		holder.max = numberBox(maxName, maxKey, 40, "Max")
+		holder.max:SetPoint("LEFT", dash, "RIGHT", 0, 0)
+		panel[minKey], panel[maxKey] = holder.min, holder.max
+		return holder
 	end
-	range(2, "Req", "minReq", "maxReq", "SynastriaCompanionAttuneMinReq", "SynastriaCompanionAttuneMaxReq")
-	range(3, "iLvl", "minLvl", "maxLvl", "SynastriaCompanionAttuneMinLvl", "SynastriaCompanionAttuneMaxLvl")
-
-	panel.zone = S.AddArrow(S.Button(panel, "Any Zone", "secondary", colW, openZonePicker,
+	panel.req = range("Req", "minReq", "maxReq", "SynastriaCompanionAttuneMinReq", "SynastriaCompanionAttuneMaxReq")
+	panel.ilvl = range("iLvl", "minLvl", "maxLvl", "SynastriaCompanionAttuneMinLvl", "SynastriaCompanionAttuneMaxLvl")
+	panel.zone = S.AddArrow(S.Button(panel, "Any Zone", "secondary", 100, openZonePicker,
 		"Only items that come from one zone, or the one you're in."))
-	panel.zone:SetPoint("TOPLEFT", colX(4), rowY(3))
+	fitFilters(width)
 
 	-- results
 	local top = rowY(ROWS) - CONTROL_H - GAP
 	local footerH = PAD + 14 + PAD
-	tbl = SC.Table.New(panel, "SynastriaCompanionAttuneTable", inner, height + top - footerH, {
+	tbl = SC.Table.New(panel, "SynastriaCompanionAttuneTable", width - 2 * PAD, height + top - footerH, {
 		columns = COLUMNS, rowH = 20, icons = true, cell = cell,
 		icon = function(item) return item.icon end,
 		tooltip = function(tt, item)
@@ -565,12 +583,16 @@ local function create(parent, width, height)
 			tbl:SetItems(panel.result and panel.result.items or {}, "No Items Match These Filters")
 		end,
 	})
-	tbl.frame:SetPoint("TOPLEFT", x0, top)
+	tbl.frame:SetPoint("TOPLEFT", PAD, top)
 	panel.table = tbl
 	tbl:SetSort(filter.sort, filter.desc)
+	function panel.fit(w, h)
+		fitFilters(w)
+		tbl:SetSize(w - 2 * PAD, h + top - footerH)
+	end
 
 	panel.status = S.Text(panel, "small")
-	panel.status:SetPoint("BOTTOMLEFT", x0, PAD)
+	panel.status:SetPoint("BOTTOMLEFT", PAD, PAD)
 	local hint = S.Text(panel, "small", C.muted)
 	hint:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 	hint:SetText("Click: Item Database  |  Shift-Click: Link")
@@ -596,7 +618,8 @@ end
 local function show()
 	local multi = CMCGetClassCount and CMCGetClassCount() >= 2
 	setShown(panel.class, multi)
-	panel.name:SetWidth(multi and panel.firstW or panel.firstW + GAP + panel.colW)
+	panel.multi = multi
+	fitFilters(panel.fitW)
 	if multi then
 		local options = { { value = false, text = "Mine" } }
 		for _, c in ipairs(CLASSES) do

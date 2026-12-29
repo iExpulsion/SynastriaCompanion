@@ -488,6 +488,7 @@ local function renderDetail()
 			else
 				toggles = toggles + 1
 				local row = pooled(d.options, toggles, function() return newOption(d.child, width + 8) end)
+				row:SetWidth(width + 8)
 				row.perk, row.option = id, o
 				row.label:SetText(o.name)
 				row.check:SetChecked(o.on)
@@ -615,7 +616,6 @@ end
 
 local function createDetail(width, height)
 	local d = CreateFrame("Frame", nil, panel)
-	d:SetSize(width, height)
 	S.Well(d)
 	local wi = 1 + S.metrics.wellInset
 	d.scroll = CreateFrame("ScrollFrame", "SynastriaCompanionPerkDetail", d, "UIPanelScrollFrameTemplate")
@@ -623,9 +623,15 @@ local function createDetail(width, height)
 	d.scroll:SetPoint("BOTTOMRIGHT", -12 - wi, wi)
 	d.bar = S.ScrollBar(d.scroll, "SynastriaCompanionPerkDetail")
 	local child = CreateFrame("Frame", nil, d.scroll)
-	child:SetSize(width - 12 - 2 * wi, height)
+	child:SetHeight(height)
 	d.scroll:SetScrollChild(child)
-	d.child, d.innerW = child, width - 12 - 2 * wi - 2 * PAD
+	d.child = child
+	function d.fit(w, h)
+		d:SetSize(w, h)
+		child:SetWidth(w - 12 - 2 * wi)
+		d.innerW = w - 12 - 2 * wi - 2 * PAD
+	end
+	d.fit(width, height)
 
 	d.none = S.Text(d, "small", C.muted)
 	d.none:SetPoint("CENTER")
@@ -737,6 +743,13 @@ local function create(parent, width, height)
 
 	panel.detail = createDetail(width - 2 * PAD - LIST_W - GAP, listH)
 	panel.detail:SetPoint("TOPLEFT", panel.table.frame, "TOPRIGHT", GAP, 0)
+	-- the details take the width; the client measures wrapped text only once it has drawn it at its new width, so
+	-- they're laid out again on the next frame too
+	function panel.fit(w, h)
+		panel.table:SetSize(LIST_W, h + top - footerH)
+		panel.detail.fit(w - 2 * PAD - LIST_W - GAP, h + top - footerH)
+		panel.detail.layouts = 2
+	end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)
@@ -745,6 +758,10 @@ local function create(parent, width, height)
 
 	panel:SetScript("OnUpdate", function()
 		if panel.pending and GetTime() >= panel.pending then PerksUI.Refresh(panel.keepScroll) end
+		if panel.detail.layouts then
+			panel.detail.layouts = panel.detail.layouts > 1 and panel.detail.layouts - 1 or nil
+			renderDetail()
+		end
 	end)
 	panel:SetScript("OnHide", function()
 		if SC.PerkLoadoutSheet then SC.PerkLoadoutSheet.Hide() end

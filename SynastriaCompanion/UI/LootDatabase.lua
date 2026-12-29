@@ -356,6 +356,11 @@ local function create(parent, width, height)
 		function(tt, r) if r.link then tt:SetHyperlink(r.link) end end, ITEM_SORT, "chance", tableH, true)
 	panel.results.frame:SetPoint("TOPLEFT", PAD, searchTop)
 	for _, t in ipairs({ panel.sources, panel.loot }) do t.frame:SetPoint("TOPLEFT", PAD, tableTop) end
+	function panel.fit(w, h)
+		panel.results:SetSize(w - 2 * PAD, h + searchTop - footerH)
+		panel.sources:SetSize(w - 2 * PAD, h + tableTop - footerH)
+		panel.loot:SetSize(w - 2 * PAD, h + tableTop - footerH)
+	end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("BOTTOMLEFT", PAD, PAD)

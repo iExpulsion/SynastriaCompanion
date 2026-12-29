@@ -178,7 +178,14 @@ local function newConditionRow(parent, index)
 	end)
 	row.op:SetPoint("LEFT", row.typeButton, "RIGHT", 4, 0)
 
+	-- the value takes the width the buttons at the end leave
 	local valueX, valueW = HANDLE_W + 176 + 4 + 76 + 4, 162
+	function row.fit(width)
+		row.frame:SetWidth(width)
+		for _, control in ipairs({ row.choice, row.number, row.valueButton }) do
+			control:SetWidth(math.max(valueW, width - valueX - 2 * 24 - 2 - 6))
+		end
+	end
 	row.choice = S.Dropdown(row.frame, valueW, function(value)
 		draft.rules[sel].cond[row.index].value = value
 		changed()
@@ -608,8 +615,12 @@ local function create(parent, width, height)
 	for i = 1, LF.MAX_CONDITIONS do
 		local row = newConditionRow(editor, i)
 		row.frame:SetPoint("TOPLEFT", panel.condTop, "BOTTOMLEFT", 0, -GAP - (i - 1) * ROW_H)
-		row.frame:SetWidth(editorW)
+		row.fit(editorW)
 		conditionRows[i] = row
+	end
+	function panel.fit(w, h)
+		panel.rules:SetSize(LIST_W, h - 2 * PAD - 2 * (CONTROL_H + GAP))
+		for _, row in ipairs(conditionRows) do row.fit(w - x - PAD) end
 	end
 	panel.conditionRows = conditionRows
 	local frames = {}
@@ -642,7 +653,7 @@ local function create(parent, width, height)
 	note:SetText("These save as soon as you change them.")
 	-- Auto Loot on top, then the groups: Loot From and Gathering in the left column, Items in the right
 	panel.optionBoxes = {}
-	local OPTION_H, colW = CONTROL_H, editorW / 2
+	local OPTION_H = CONTROL_H
 	local function toggle(box)
 		draft.options = bit.bxor(draft.options or 0, box.bit)
 		server.options = bit.bxor(server.options or 0, box.bit)
@@ -650,10 +661,10 @@ local function create(parent, width, height)
 		changed()
 	end
 	-- the description is the tooltip, on the box and on its name, which toggles it too
-	local function optionRow(opt, left, y, size)
+	local function optionRow(opt, side, y, size)
 		local box = S.Check(options, nil, toggle)
 		box.bit, box.tooltipText = opt.bit, opt.desc
-		box:SetPoint("TOPLEFT", options, "TOPLEFT", left, y)
+		box:SetPoint("TOPLEFT", options, side, 0, y)
 		box.text = S.Text(options, size or "small")
 		box.text:SetPoint("LEFT", box, "RIGHT", 8, 0)
 		box.text:SetText(opt.text)
@@ -667,20 +678,21 @@ local function create(parent, width, height)
 		return box
 	end
 	local top = -44
-	panel.autoLoot = optionRow(LF.AUTO_LOOT, 0, top, "normal")
+	panel.autoLoot = optionRow(LF.AUTO_LOOT, "TOPLEFT", top, "normal")
 	local rule, ruleH = S.Divider(options)
 	rule:SetHeight(ruleH)
 	rule:SetPoint("TOPLEFT", 0, top - OPTION_H - 2)
 	rule:SetPoint("TOPRIGHT", 0, top - OPTION_H - 2)
-	local columns = { { x = 0, y = top - OPTION_H - 14 }, { x = colW, y = top - OPTION_H - 14 } }
+	-- the columns start at the left edge and the middle
+	local columns = { { side = "TOPLEFT", y = top - OPTION_H - 14 }, { side = "TOP", y = top - OPTION_H - 14 } }
 	for g, group in ipairs(LF.OPTION_GROUPS) do
 		local col = columns[g == #LF.OPTION_GROUPS and 2 or 1]
 		local heading = S.Text(options, "small", C.heading)
-		heading:SetPoint("TOPLEFT", options, "TOPLEFT", col.x, col.y)
+		heading:SetPoint("TOPLEFT", options, col.side, 0, col.y)
 		heading:SetText(group.label)
 		col.y = col.y - 20
 		for _, opt in ipairs(group.options) do
-			optionRow(opt, col.x, col.y)
+			optionRow(opt, col.side, col.y)
 			col.y = col.y - OPTION_H
 		end
 		col.y = col.y - GAP

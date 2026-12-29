@@ -115,6 +115,19 @@ local function refresh()
 	panel.load:SetText(Attuned.HasData() and "Refresh" or "Load Stats")
 end
 
+-- Spreads the counts over the width; the label column takes what's spare.
+local function fitCounts(width)
+	local inner = width - 2 * PAD
+	local cellW = math.floor(inner / 5)
+	local labelW = inner - 4 * cellW
+	for r, cells in ipairs(panel.counts) do
+		for c, fs in ipairs(cells) do
+			fs:SetPoint("LEFT", panel, "TOPLEFT", PAD + labelW + (c - 1) * cellW, -PAD - (r - 0.5) * COUNT_ROW_H)
+			fs:SetWidth(cellW)
+		end
+	end
+end
+
 local function create(parent, width, height)
 	SC.db.attuned = SC.db.attuned or {}
 	state = SC.db.attuned
@@ -132,10 +145,7 @@ local function create(parent, width, height)
 
 	local top = -PAD
 	if Attuned.CanCount() then
-		-- a label column, then attuned and the three forge levels; the label column takes the spare width
-		local inner = width - 2 * PAD
-		local cellW = math.floor(inner / 5)
-		local labelW = inner - 4 * cellW
+		-- a label column, then attuned and the three forge levels (placed by fitCounts)
 		panel.counts = {}
 		for r, scope in ipairs(Attuned.SCOPES) do
 			local y = top - (r - 0.5) * COUNT_ROW_H
@@ -143,14 +153,10 @@ local function create(parent, width, height)
 			label:SetPoint("LEFT", panel, "TOPLEFT", PAD, y)
 			label:SetText(scope.label)
 			local cells = {}
-			for c = 1, 4 do
-				local fs = S.Text(panel, "small")
-				fs:SetPoint("LEFT", panel, "TOPLEFT", PAD + labelW + (c - 1) * cellW, y)
-				fs:SetWidth(cellW)
-				cells[c] = fs
-			end
+			for c = 1, 4 do cells[c] = S.Text(panel, "small") end
 			panel.counts[r] = cells
 		end
+		fitCounts(width)
 		top = top - #Attuned.SCOPES * COUNT_ROW_H - GAP
 	end
 	local footerH = PAD + CONTROL_H + PAD
@@ -165,6 +171,10 @@ local function create(parent, width, height)
 	tbl.frame:SetPoint("TOPLEFT", PAD, top)
 	tbl:SetSort(state.sort, state.desc)
 	panel.table = tbl
+	function panel.fit(w, h)
+		if panel.counts then fitCounts(w) end
+		tbl:SetSize(w - 2 * PAD, h + top - footerH)
+	end
 
 	panel.status = S.Text(panel, "small")
 	panel.status:SetPoint("LEFT", panel, "BOTTOMLEFT", PAD, PAD + CONTROL_H / 2)

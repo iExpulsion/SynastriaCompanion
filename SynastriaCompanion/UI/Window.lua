@@ -67,11 +67,12 @@ end
 -- screen: { key, label, create(parent, width, height) -> panel, show(panel, ...), iconSpell = the spell whose icon
 -- marks it in the sidebar (Synastria's View spell for it), icon = a texture instead, spell = the game's View spell
 -- for it, needsSpell() = true while its data only comes from casting that spell, gameArgs() = what the Game Window
--- button passes the game's open function, size = { width, height } of the window for this screen (default 900x600,
--- shrunk to fit the screen), resizable = true for a screen the player can drag to any size, whose panel.flex is the
--- S.Flex that lays it out (they share one size, SC.db.contentSize),
+-- button passes the game's open function, size = { width, height } of the window for this screen until the player drags
+-- it to another (default 900x600, shrunk to fit the screen),
 -- hook = { open = global, close = global, frame = global frame name, extra = { [global] = handler },
 -- waitAFrame = true to take over only a game window still open a frame later } }
+-- The panel has to follow the window's size: through panel.flex, an S.Flex that fills it, or panel.fit(width, height),
+-- called when its size changes (every frame of a drag). It's never smaller than Window.CONTENT_W x CONTENT_H.
 function Window.AddScreen(screen)
 	Window.screens[#Window.screens + 1] = screen
 	ordered = nil
@@ -109,13 +110,18 @@ local function roomFor(f)
 		(UIParent:GetHeight() or math.huge) * ratio - edge - SCREEN_MARGIN
 end
 
--- How big the window is on a screen, with the full sidebar: the size the player dragged it to on a resizable one,
--- else the screen's own or the default; never bigger than the room, though never smaller than the default.
+-- Screens share the size the player drags the window to, but one with a size of its own keeps its own.
+local function sizeKey(screen)
+	return screen.size and screen.key or "shared"
+end
+
+-- How big the window is on a screen: as the player dragged it, else the screen's own size or the default; never
+-- bigger than the room, though never smaller than the default.
 local function sizeFor(screen, f)
 	local w, h = W, H
-	local dragged = screen.resizable and SC.db.contentSize
+	local dragged = SC.db.windowSizes[sizeKey(screen)]
 	if dragged then
-		w, h = dragged.width + SIDEBAR_W, dragged.height + TITLE_H
+		w, h = dragged.width, dragged.height
 	elseif screen.size then
 		w, h = screen.size[1], screen.size[2]
 	end
@@ -214,7 +220,7 @@ local function layoutSidebar()
 	end
 	frame.compactButton:SetText(compact and "»" or "«")
 	frame.compactButton.tooltipText = compact and "Show the screens' names in the sidebar."
-		or "Shrink the sidebar to its icons, for a narrower window."
+		or "Shrink the sidebar to its icons, for more room on the screens."
 end
 
 local function createSidebar(f, edge)
@@ -269,32 +275,40 @@ local function createSidebar(f, edge)
 	f.compactButton:SetPoint("BOTTOMRIGHT", -(COMPACT_W - 28) / 2, S.GAP + S.metrics.navInset)
 end
 
+-- Lays a screen's panel out for its size, in whole units; the zeros it reports before its first layout are left out.
+local function fitPanel(panel, width, height)
+	width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+	if width > 0 and height > 0 and (width ~= panel.fitW or height ~= panel.fitH) then
+		panel.fitW, panel.fitH = width, height
+		if panel.flex then panel.flex:SetSize(width, height) elseif panel.fit then panel.fit(width, height) end
+	end
+end
+
 -- Gives the window a screen's size. The panel is told too, as it can still be hidden, with its last size.
 local function fitScreen(screen, panel)
-	if screen.resizable or not panel.contentW then
-		local w, h = sizeFor(screen, frame)
-		panel.contentW, panel.windowH = w - SIDEBAR_W, h
-	end
-	Window.Resize(panel.contentW + sidebarWidth(), panel.windowH)
-	if panel.flex then panel.flex:SetSize(panel.contentW, panel.windowH - TITLE_H) end
+	local w, h = sizeFor(screen, frame)
+	Window.Resize(w, h)
+	fitPanel(panel, w - sidebarWidth(), h - TITLE_H)
 end
 
 local function createSizer(f, edge)
 	f.sizer = S.Sizer(f, {
 		limits = function()
 			local roomW, roomH = roomFor(f)
-			return W - SIDEBAR_W + sidebarWidth() + 2 * edge, H + 2 * edge, roomW + 2 * edge, roomH + 2 * edge
+			return W + 2 * edge, H + 2 * edge, roomW + 2 * edge, roomH + 2 * edge
 		end,
 		onStart = function() SC.SecureCast.SetSuspended(true) end,
 		onStop = function(width, height)
-			SC.db.contentSize = { width = width - 2 * edge - sidebarWidth(), height = height - 2 * edge - TITLE_H }
-			fitScreen(find(current), f.panels[current])
+			local screen = find(current)
+			SC.db.windowSizes[sizeKey(screen)] = { width = width - 2 * edge, height = height - 2 * edge }
+			fitScreen(screen, f.panels[current])
 			savePosition(f)
 			SC.SecureCast.SetSuspended(false)
 		end,
 		onReset = function()
-			SC.db.contentSize = nil
-			fitScreen(find(current), f.panels[current])
+			local screen = find(current)
+			SC.db.windowSizes[sizeKey(screen)] = nil
+			fitScreen(screen, f.panels[current])
 		end,
 		tooltip = { title = "Resize", text = "Drag to resize the window. Right-click for its usual size." },
 	})
@@ -305,8 +319,8 @@ local function create()
 	local f = CreateFrame("Frame", "SynastriaCompanionFrame", UIParent)
 	frame = f
 	local edge = S.metrics.edge
-	f.windowW, f.windowH = W - SIDEBAR_W + sidebarWidth(), H
-	f:SetSize(f.windowW + 2 * edge, H + 2 * edge)
+	f.windowW, f.windowH = W, H
+	f:SetSize(W + 2 * edge, H + 2 * edge)
 	-- the game's panel layer, with the bags and the auction house: whichever was clicked or opened last is on top
 	f:SetFrameStrata("MEDIUM")
 	f:SetToplevel(true)
@@ -352,8 +366,7 @@ function Window.Resize(w, h)
 	end
 end
 
--- Shrinks the sidebar to its icons, or shows the names again. The window's width changes with it, so the screens
--- keep theirs.
+-- Shrinks the sidebar to its icons, or shows the names again. The window keeps its size, and the screen fills the room.
 function Window.SetCompact(on)
 	SC.db.compactSidebar = on and true or false
 	if frame then
@@ -376,17 +389,17 @@ function Window.Open(key, ...)
 	for k, panel in pairs(frame.panels) do
 		if k ~= current then panel:Hide() end
 	end
-	-- a screen's panel is laid out once, for the window size it was made at, and the window takes that size again
-	-- each time the screen opens; a resizable one follows the window instead
 	local panel = frame.panels[current]
 	if not panel then
 		local w, h = sizeFor(screen, frame)
-		panel = screen.create(frame.main, w - SIDEBAR_W, h - TITLE_H)
+		w, h = w - sidebarWidth(), h - TITLE_H
+		panel = screen.create(frame.main, w, h)
+		panel.fitW, panel.fitH = w, h
 		panel:SetAllPoints(frame.main)
+		panel:HookScript("OnSizeChanged", fitPanel)
 		frame.panels[current] = panel
 	end
 	fitScreen(screen, panel)
-	if screen.resizable then frame.sizer:Show() else frame.sizer:Hide() end
 	if SC.Hooks.HasOriginal(current) then frame.gameWindow:Show() else frame.gameWindow:Hide() end
 	paintNav()
 	frame:Show()
@@ -410,11 +423,10 @@ function Window.ResetPosition()
 end
 
 -- After the window scale or pixel snapping changes: a window at the default spot goes back to it at its new size,
--- and a moved one saves where it now is in its new units. A resizable screen shrinks if it no longer has the room.
+-- and a moved one saves where it now is in its new units. It shrinks if it no longer has the room.
 function Window.Rescaled()
 	if frame then
-		local screen = find(current)
-		if screen and screen.resizable and frame.panels[current] then fitScreen(screen, frame.panels[current]) end
+		if frame.panels[current] then fitScreen(find(current), frame.panels[current]) end
 		if SC.db.window.point then
 			savePosition(frame)
 		else

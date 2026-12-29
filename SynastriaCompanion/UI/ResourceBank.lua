@@ -239,7 +239,6 @@ SC.Window.AddScreen({
 	label = "Resource Bank",
 	-- View Resource Bank
 	iconSpell = 80270,
-	resizable = true,
 	create = create,
 	show = show,
 	-- Bank trackers open and hide the game's window to refresh it in the background.

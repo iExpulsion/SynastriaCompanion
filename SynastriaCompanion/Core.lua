@@ -25,6 +25,8 @@ local DEFAULTS = {
 	windowScale = 1,
 	-- the sidebar shows its icons alone (Window.SetCompact)
 	compactSidebar = false,
+	-- the sizes the player dragged the window to: "shared" and by screen key for those with a size of their own
+	windowSizes = {},
 	-- send this character's attune counts and answer "who needs this item" for friends
 	share = true,
 	-- ask online friends who needs an item when its tooltip shows, and list their answers on it

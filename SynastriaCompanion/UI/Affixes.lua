@@ -294,6 +294,16 @@ local function create(parent, width, height)
 	end)
 	panel.picker = S.List.New(pick, "SynastriaCompanionAffixPicker", pickW - 20 - 2 * wi, listH, nil, 20)
 	panel.picker.scroll:SetPoint("TOPLEFT", wi, -listTop)
+	function panel.fit(w, h)
+		wellH = h - PAD - footerH - PAD
+		listH = wellH - listTop - PAD
+		pickW = w - ORDER_W - 3 * PAD
+		left:SetHeight(wellH)
+		pick:SetSize(pickW, wellH)
+		panel.search:SetWidth(pickW - 2 * PAD - STATS_W - GAP)
+		panel.order:SetSize(ORDER_W - 20 - 2 * wi, listH)
+		panel.picker:SetSize(pickW - 20 - 2 * wi, listH)
+	end
 
 	-- footer: the status, then Export, Import, Reset and Apply at the right
 	panel.apply = S.Button(panel, "Apply", "primary", BUTTON_W, apply,
